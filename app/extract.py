@@ -39,7 +39,11 @@ from app.models import (
 from app.prompts import EXTRACTION_PROMPT, SWEEP_PROMPT, format_existing_items
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_MODEL = "gemini-2.5-flash"
+
+DEFAULT_MODEL = "gemini-3.6-flash"
+"""spec.md §3 names Gemini 2.5 Flash. The API now 404s that model for new keys
+— "no longer available to new users" — so the current free Flash stands in.
+The seam is unchanged; this is a model id, not an architecture change."""
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -180,18 +184,24 @@ def _generate(
     schema: type[T],
 ) -> T:
     """One structured call. Raises :class:`_SchemaFailure` if it does not validate."""
+    from google.genai import errors as genai_errors
     from google.genai import types
 
-    response = client.models.generate_content(
-        model=model,
-        contents=contents,
-        config=types.GenerateContentConfig(
-            system_instruction=system_instruction,
-            response_mime_type="application/json",
-            response_schema=schema,
-            temperature=0.2,
-        ),
-    )
+    try:
+        response = client.models.generate_content(
+            model=model,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                response_mime_type="application/json",
+                response_schema=schema,
+                temperature=0.2,
+            ),
+        )
+    except genai_errors.APIError as error:
+        # Re-raised as our own type so callers never need to import the SDK to
+        # handle a transport failure. The seam is the point of this file.
+        raise ExtractionError(f"{model}: {error}") from error
     raw = response.text or ""
     reason = _finish_reason(response)
 

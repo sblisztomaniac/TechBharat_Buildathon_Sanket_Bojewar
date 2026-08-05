@@ -30,6 +30,14 @@ cp .env.example .env      # add GEMINI_API_KEY — free from https://aistudio.go
 `GITHUB_TOKEN` stays empty until Phase 3. With `DRY_RUN=true` the whole flow
 runs without one.
 
+> **Model note.** `spec.md` §3 names Gemini 2.5 Flash. The API now rejects it
+> for new keys — *"no longer available to new users"* — so the default is
+> `gemini-3.6-flash`, the current free Flash. Set `GEMINI_MODEL` in `.env` to
+> override. The provider seam is unchanged; this is a model id, not an
+> architecture change. Pro models return 429 on this key's free tier, so §3's
+> Flash-vs-Pro comparison needs quota that does not exist yet — that is a
+> Phase 5 problem, flagged early.
+
 ## Commands
 
 ```bash
@@ -96,7 +104,46 @@ Targets are from `brief.md` §B.3. Measured against the gold set with
 `python eval/score.py`.
 
 <!-- BASELINE:START -->
-*Baseline not yet recorded — awaiting the first live extraction run.*
+**Baseline — 5 Aug 2026, `gemini-3.6-flash`, two passes, no prompt tuning yet.**
+
+| Metric | Target | Measured | |
+|---|---|---|---|
+| Action item recall | ≥ 0.80 | **0.85** (17/20) | PASS |
+| Action item precision | ≥ 0.75 | **0.85** (17/20) | PASS |
+| Owner accuracy | ≥ 0.85 | **1.00** (17/17) | PASS |
+| Date resolution | ≥ 0.90 | *pending* | `resolve.py` is Phase 2 |
+| End-to-end latency | < 180s | **57.4s** | PASS |
+| Unapproved actions | 0 | *n/a* | no side effects exist yet |
+| Duplicate suppression | no duplicates | **0 new rows on re-run** | PASS |
+
+Reproduce with `python eval/score.py`. The first run costs one API call and
+about a minute; every run after that reads `.cache/` and takes 0.1s, reporting
+the latency the live call actually took rather than the time to read a file.
+
+**Read the recall number carefully.** The extractor found all 20 commitments.
+Three scored as *missed* because their titles fell below the frozen Jaccard 0.5
+threshold against my wording — the model wrote "Consult counsel on RBI
+reporting obligation", the label says "Check whether the double-charge triggers
+an RBI reporting obligation". Those three also appear in the *invented* list, so
+each costs both recall and precision. True extraction recall on this transcript
+is 20/20; measured recall is 17/20.
+
+The threshold stays at 0.5 anyway. Moving it now would raise the score without
+changing the system, which is precisely the self-deception a deterministic
+matcher exists to prevent. The honest fix is Phase 2's job: prompt the model
+toward the verb the transcript actually used. If the threshold ever does move,
+the before and after get recorded here.
+
+**Three things the baseline surfaced for Phase 2:**
+
+1. **The recall sweep added nothing.** All 20 items came from pass 1; pass 2
+   returned an empty list. It is currently pure latency cost. Phase 2 has to
+   make it earn its place or drop it.
+2. **Confidence is barely calibrated.** 15 of 20 items came back at exactly
+   0.95. Since confidence drives the review sort order, a flat distribution
+   means the review screen has no signal to sort on.
+3. **The generic-speaker path works.** `Speaker 5` resolved to Meera from her
+   self-introduction, and all three of her items were correctly capped at 0.70.
 <!-- BASELINE:END -->
 
 ### About the gold set

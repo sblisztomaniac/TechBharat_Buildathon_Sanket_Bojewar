@@ -97,17 +97,17 @@ def test_same_meeting_in_two_formats_yields_the_same_prompt_text():
 
 
 def test_cache_key_is_stable_for_identical_inputs():
-    a = cache_path_for("transcript text", "gemini-2.5-flash", MEETING_DATE, True)
-    b = cache_path_for("transcript text", "gemini-2.5-flash", MEETING_DATE, True)
+    a = cache_path_for("transcript text", "gemini-3.6-flash", MEETING_DATE, True)
+    b = cache_path_for("transcript text", "gemini-3.6-flash", MEETING_DATE, True)
     assert a == b
 
 
 def test_cache_key_changes_with_transcript_model_date_and_sweep():
-    base = cache_path_for("transcript text", "gemini-2.5-flash", MEETING_DATE, True)
-    assert cache_path_for("different text", "gemini-2.5-flash", MEETING_DATE, True) != base
-    assert cache_path_for("transcript text", "gemini-2.5-pro", MEETING_DATE, True) != base
-    assert cache_path_for("transcript text", "gemini-2.5-flash", date(2026, 8, 5), True) != base
-    assert cache_path_for("transcript text", "gemini-2.5-flash", MEETING_DATE, False) != base
+    base = cache_path_for("transcript text", "gemini-3.6-flash", MEETING_DATE, True)
+    assert cache_path_for("different text", "gemini-3.6-flash", MEETING_DATE, True) != base
+    assert cache_path_for("transcript text", "gemini-3.1-pro-preview", MEETING_DATE, True) != base
+    assert cache_path_for("transcript text", "gemini-3.6-flash", date(2026, 8, 5), True) != base
+    assert cache_path_for("transcript text", "gemini-3.6-flash", MEETING_DATE, False) != base
 
 
 def test_prompt_signature_covers_the_schema():
@@ -117,12 +117,12 @@ def test_prompt_signature_covers_the_schema():
 
     original = extract_mod.MeetingRecord.model_json_schema
 
-    before = prompt_signature("gemini-2.5-flash", MEETING_DATE, True)
+    before = prompt_signature("gemini-3.6-flash", MEETING_DATE, True)
     extract_mod.MeetingRecord.model_json_schema = staticmethod(
         lambda *a, **k: {"properties": {"extra": {}}}
     )
     try:
-        after = prompt_signature("gemini-2.5-flash", MEETING_DATE, True)
+        after = prompt_signature("gemini-3.6-flash", MEETING_DATE, True)
     finally:
         extract_mod.MeetingRecord.model_json_schema = original
     assert before != after
