@@ -138,7 +138,9 @@ extract.py   PASS 1: structured extraction → MeetingRecord
    ▼
 resolve.py   owners → roster lookup      (§6)
              dates  → anchored to meeting_date  (§7)
-             fingerprint = sha256(meeting_id + owner_resolved + normalize(title))
+             fingerprint = sha256(meeting_id + normalize(owner_raw) + normalize(title))
+             ^ owner_RAW, not owner_resolved — the human can edit the resolved
+               owner, and a mutable fingerprint breaks duplicate suppression
    │
    ▼
 store.py     upsert by fingerprint; previously-rejected items stay rejected
@@ -151,7 +153,8 @@ THE GATE     ApprovedItem constructed only by the approval handler,
              only after an audit row is written
    │
    ▼
-github.py    issue per item · then parent recap issue   (or dry-run preview)
+github.py    1. recap issue (summary only)  2. child issues linking to it
+             3. update recap body with checkbox list   (or dry-run preview)
 ```
 
 ### The approval gate
@@ -166,7 +169,18 @@ github.py    issue per item · then parent recap issue   (or dry-run preview)
 
 ## 6. Owner resolution
 
-**Roster** is uploaded alongside the transcript — CSV or JSON with `name`, `aliases[]`, `email`, `github_username`.
+**Roster** is uploaded alongside the transcript. **JSON is the canonical format** (CSV can't hold the alias list cleanly):
+
+```json
+[
+  {"name": "Priya Sharma", "aliases": ["Priya", "P"],
+   "email": "priya@example.com", "github_username": "priyash"}
+]
+```
+
+A CSV fallback is accepted with aliases pipe-separated in one column: `name,aliases,email,github_username` → `Priya Sharma,Priya|P,priya@example.com,priyash`.
+
+If no roster is supplied, every owner resolves to `UNRESOLVED` and the UI prompts for one — the system degrades rather than crashing.
 
 Matching order: exact name → alias → case-insensitive first name (only if unambiguous within the roster) → `UNRESOLVED`.
 
@@ -204,7 +218,9 @@ Nothing is auto-suppressed. Recall (80%) outweighs precision (75%), so the extra
 Two independent layers:
 
 1. **File level** — `sha256(raw_transcript)`. Identical re-upload short-circuits before extraction. This is the judge's literal test.
-2. **Item level** — `fingerprint = sha256(meeting_id + owner_resolved + normalize(title))`. Catches near-duplicates when a file is re-uploaded with edits.
+2. **Item level** — `fingerprint = sha256(meeting_id + normalize(owner_raw) + normalize(title))`. Catches near-duplicates when a file is re-uploaded with edits.
+
+> ⚠️ **The fingerprint uses `owner_raw`, never `owner_resolved`.** The human edits the resolved owner during review — that's the demo's *"edit one owner"* beat. If the fingerprint depended on it, a re-run would re-extract `UNRESOLVED`, compute a different fingerprint, and create a duplicate. `owner_raw` is whatever the model read from the transcript, so it's stable across runs.
 
 **Rejections persist by fingerprint.** A re-run recognises a previously-rejected item, marks it rejected, and never re-enters it into the queue. Idempotency covers *no duplicate human work*, not just *no duplicate issues*.
 
@@ -223,7 +239,15 @@ Two independent layers:
 
 GitHub Issues has no native due-date field, so the date lives in a label — queryable, visible, REST-only.
 
-**Recap issue:** one `Meeting Recap — <date>` issue with the executive summary, decisions, open questions and risks, plus a checkbox list linking every child item. Delivers the recap beat while staying on one integration.
+**Recap issue:** one `Meeting Recap — <date>` issue holding the executive summary, decisions, open questions and risks, plus a checkbox list linking every child item.
+
+Creation is **three steps, in this order** — children link up to the recap and the recap links back down to them, so neither can be created fully-formed first:
+
+1. Create the recap issue with summary/decisions/questions/risks only
+2. Create each child issue, its body linking to the recap issue number
+3. Update the recap body, appending the checkbox list of child issue numbers
+
+If step 2 partially fails, the recap still updates with whatever succeeded, and the failures are re-offered on the next run.
 
 **Partial failure:** creation continues past an error. Each item stores its own status plus issue URL or error text. A re-run recognises successes as duplicates and offers only failures again.
 
@@ -315,7 +339,88 @@ Evidence captured as GIFs via Claude in Chrome, embedded in the README and uploa
 
 ---
 
-## 16. Phases
+## 16. User interface
+
+Four server-rendered pages. No SPA, no client-side router, no build step.
+
+| Route | Page | Purpose |
+|---|---|---|
+| `GET /` | Upload | Start a run |
+| `GET /meeting/{id}` | **Review** | The human-in-the-loop gate — the screen that matters |
+| `GET /meeting/{id}/audit` | Audit | Every action and decision, with evidence |
+| `GET /meetings` | History | Past meetings, for showing a re-run |
+
+### Upload page
+
+Four inputs, one button:
+
+- **Transcript** file picker — `.txt` `.vtt` `.srt`
+- **Roster** file picker — `.json` / `.csv`, optional
+- **Meeting date** — required, pre-filled from file mtime, editable
+- **Meeting title** — optional, defaults to the filename
+- `[ Process ]`
+
+While processing: a progress line naming the stage (*ingesting → extracting → recall sweep → resolving*) and an elapsed-seconds counter. That counter is not decoration — latency is a scored metric, and showing it makes the metric self-evidencing on camera.
+
+If the same transcript was uploaded before, skip straight to the existing review page with a banner: *"Already processed on <date> — showing the existing record."* That's the duplicate-suppression demo beat, visible in one screen.
+
+### Review page — the important one
+
+```
+┌────────────────────────────────────────────────────────────────┐
+│  Sprint Planning — 14 Aug 2026        Reviewing as: Sanket  ▾  │
+│  18 items · 3 low confidence · 1 unresolved · 38s              │
+├────────────────────────────────────────────────────────────────┤
+│  ▸ Summary · Decisions (4) · Open questions (2) · Risks (1)    │  ← collapsed
+├────────────────────────────────────────────────────────────────┤
+│  ACTION ITEMS                          [ Approve all remaining ]│
+│                                                                 │
+│  ┌───────────────────────────────────────────────────────────┐ │
+│  │ ⚠ UNRESOLVED   conf 0.42  ·  low confidence               │ │
+│  │ Title  [ Look into the caching layer            ]          │ │
+│  │ Owner  [ ▾ select…            ] ← approve disabled        │ │
+│  │ Due    [ 2026-08-21 ]   Priority [ ▾ medium ]             │ │
+│  │ ▸ evidence   ▸ payload preview                            │ │
+│  │                              [ Reject ]  [ Approve ]      │ │
+│  └───────────────────────────────────────────────────────────┘ │
+│                                                                 │
+│  ┌───────────────────────────────────────────────────────────┐ │
+│  │ conf 0.91                                                  │ │
+│  │ Title  [ Send the revised pricing deck          ]          │ │
+│  │ Owner  [ ▾ Priya Sharma  priya@example.com ]              │ │
+│  │ Due    [ 2026-08-21 ]   Priority [ ▾ high   ]             │ │
+│  │ ▸ evidence   ▸ payload preview                            │ │
+│  │                              [ Reject ]  [ Approve ] ✓    │ │
+│  └───────────────────────────────────────────────────────────┘ │
+└────────────────────────────────────────────────────────────────┘
+```
+
+**Rules the layout encodes:**
+
+- **Sorted by confidence ascending** — the weakest items are the first thing seen, so review effort lands where it's needed
+- **Every field is an input**, not text. Title, owner, due date and priority are all editable in place — that's must-have #7's *"editable or rejectable"*
+- **Owner is a dropdown** populated from the roster, plus a free-text option. `UNRESOLVED` renders as a red badge and **disables the Approve control on that card only**
+- **`▸ evidence`** expands the verbatim transcript excerpt — this is *"what it was based on"* from the audit requirement, visible at decision time rather than buried in a log
+- **`▸ payload preview`** expands the exact GitHub issue that will be created: title, body, labels, assignee. This is the literal wording of must-have #7 — *"a person sees the exact payload"*
+- **`[ Approve all remaining ]`** is the demo's *"approve the rest"*. It skips anything unresolved or already decided, and shows a confirmation count first
+- **Header carries the reviewer name** — stamped on every audit row (§11)
+- The structured record (summary, decisions, open questions, risks) sits collapsed at the top. Present because it's must-have #3, collapsed because the action items are the job
+
+**After approval:** each card flips to a result state — a green link to the created issue, or a red error with a `[ Retry ]` button. In `DRY_RUN` mode, a grey *"simulated — nothing created"* badge instead.
+
+**Rejected items** stay visible, greyed, with an `[ Undo ]` — so a mis-click during a live demo isn't fatal.
+
+### Audit page
+
+A reverse-chronological table: `time · actor · action · item · evidence`. Filterable by action. This is what a judge reads to verify *"zero unapproved actions"* — every `issue_created` row must be preceded by an `approved` row from a named human.
+
+### Styling
+
+Plain semantic HTML, one hand-written stylesheet, no framework. Phase 4 runs the Frontend Design skill over it once the flow works — not before.
+
+---
+
+## 17. Phases
 
 Each phase has an explicit **done-when** checklist. A build session stops at the end of its phase and reports back — it does not roll into the next one. After each phase, spawn Explore subagents to verify the checklist against the code before moving on.
 
@@ -411,7 +516,7 @@ Each phase has an explicit **done-when** checklist. A build session stops at the
 
 ---
 
-## 17. Scope
+## 18. Scope
 
 **In:** txt/vtt/srt ingest · speaker attribution · structured record · action items with owner/date/priority/confidence · owner resolution with loud failure · GitHub Issues + recap issue · review screen with edit/reject/approve · two-layer idempotency · audit log · dry-run mode.
 
@@ -421,7 +526,7 @@ Each phase has an explicit **done-when** checklist. A build session stops at the
 
 ---
 
-## 18. Open questions for the AMA
+## 19. Open questions for the AMA
 
 1. **Latency:** constraints say under 5 minutes, metrics table says under 3. Building to 3 — confirm the table governs.
 2. **Precision measurement point:** scored against everything extracted, or only what a human approved? Building for the stricter reading.
@@ -430,7 +535,7 @@ Each phase has an explicit **done-when** checklist. A build session stops at the
 
 ---
 
-## 19. Risks
+## 20. Risks
 
 | Risk | Mitigation |
 |---|---|
@@ -438,5 +543,5 @@ Each phase has an explicit **done-when** checklist. A build session stops at the
 | Skipping the eval harness | It's Phase 1, before any feature work |
 | Free model underperforms | Provider seam makes the swap one file; $4.26 Claude credit held in reserve |
 | Free-tier throttling mid-tune | Flash limits far exceed ~40 runs; disk cache cuts calls 5–10× |
-| Stretch-goal drift | Nothing in §17 "deferred" starts until all seven metrics pass on gold |
+| Stretch-goal drift | Nothing in §18 "deferred" starts until all seven metrics pass on gold |
 | Review UI over-polish | One screen; design pass only after the loop works end to end |
