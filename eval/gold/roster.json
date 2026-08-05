@@ -1,0 +1,32 @@
+[
+  {
+    "name": "Priya Sharma",
+    "aliases": ["Priya", "P"],
+    "email": "priya@examplepay.test",
+    "github_username": "priyash"
+  },
+  {
+    "name": "Raj Menon",
+    "aliases": ["Raj"],
+    "email": "raj@examplepay.test",
+    "github_username": "rajmenon"
+  },
+  {
+    "name": "Ananya Iyer",
+    "aliases": ["Ananya"],
+    "email": "ananya@examplepay.test",
+    "github_username": "ananyai"
+  },
+  {
+    "name": "Daniel Okafor",
+    "aliases": ["Daniel", "Dan"],
+    "email": "daniel@examplepay.test",
+    "github_username": "dokafor"
+  },
+  {
+    "name": "Meera Krishnan",
+    "aliases": ["Meera", "Speaker 5"],
+    "email": "meera@examplepay.test",
+    "github_username": "meerak"
+  }
+]

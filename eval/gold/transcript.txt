@@ -1,0 +1,114 @@
+[00:00:04] Priya Sharma: Okay, I think we're all here. Meera, can you hear us? Your video's frozen.
+[00:00:11] Speaker 5: Yeah, sorry, I'm on hotel wifi. Can hear you fine.
+[00:00:16] Priya Sharma: Great. So this is the fortnightly product and platform sync, fourth of August. Agenda's the same as always — Axis pilot, the settlement incident from last week, Q3 compliance, and then whatever's left over. Raj, do you want to start with the incident since it's the loudest thing?
+[00:00:33] Raj Menon: Sure. So, short version. Friday evening the settlement job double-charged about four hundred merchants. Total exposure was around eleven lakh rupees. We caught it in about ninety minutes because Daniel's alerting picked up the volume spike.
+[00:00:49] Daniel Okafor: To be fair the alert fired on the wrong metric. It fired on request count, not on settlement value. We got lucky.
+[00:00:57] Raj Menon: We got lucky, yes. Anyway — refunds all went out Saturday morning, and I sent the apology emails to every affected merchant yesterday. That's done.
+[00:01:08] Priya Sharma: Good. What's the actual root cause?
+[00:01:12] Raj Menon: The retry logic in the settlement worker doesn't check for an existing settlement record before it writes. So when the job timed out on the first attempt and retried, it wrote a second row. Classic idempotency miss. Which is embarrassing given what we sell.
+[00:01:29] Ananya Iyer: Is that fixed or is it still live?
+[00:01:32] Raj Menon: Still live. I've got the patch written, it's in review. I'll get the duplicate-charge fix in the settlement job merged and deployed tomorrow.
+[00:01:41] Priya Sharma: Tomorrow. Okay. And what stops the next one?
+[00:01:45] Daniel Okafor: Honestly the alerting. If we'd been alerting on settlement value we'd have caught it in five minutes, not ninety.
+[00:01:53] Priya Sharma: Can you own that?
+[00:01:55] Daniel Okafor: Mm. I've got the rate limiting work and the pen test stuff. Raj, do you want to take the alerting since you're already in that code?
+[00:02:04] Raj Menon: Yeah, fine. I'll add alerting for the webhook retry queue as well — same class of problem, we've got no visibility into it at all. Give me till next Friday for both.
+[00:02:15] Priya Sharma: Next Friday works.
+[00:02:18] Ananya Iyer: Sorry, one thing — do we have to report this to anyone? Eleven lakh is not nothing.
+[00:02:25] Priya Sharma: Good question. I genuinely don't know. Does a merchant double-charge that we self-corrected within twenty-four hours trigger an RBI reporting obligation?
+[00:02:35] Ananya Iyer: I'll find out. I think not, if it's corrected and there's no customer loss, but I want to check with counsel rather than guess.
+[00:02:44] Priya Sharma: Please. Let's park that as an open question for now.
+[00:02:49] Daniel Okafor: There's also the load test. I ran it Sunday, results are... not great. p99 on the ledger reads is about two point eight seconds under a thousand concurrent.
+[00:03:01] Raj Menon: Two point eight? That's terrible.
+[00:03:04] Daniel Okafor: It's terrible.
+[00:03:06] Priya Sharma: Can you circulate the numbers so we're all looking at the same thing?
+[00:03:10] Daniel Okafor: Ah — actually Raj ran the last one, he's got the harness set up. Raj, can you share the load test results with the team?
+[00:03:19] Raj Menon: Yeah I'll send them round tomorrow.
+[00:03:22] Daniel Okafor: We should probably look into the caching layer on the ledger reads at some point. I don't think it's the query, I think we're just doing too many of them.
+[00:03:32] Priya Sharma: Is that a this-sprint thing?
+[00:03:35] Daniel Okafor: No. It's a nice-to-have. I'll poke at it when I get a gap, but don't hold me to a date.
+[00:03:42] Priya Sharma: Fine, low priority. Right — Axis. Meera, where are we?
+[00:03:48] Speaker 5: So, Meera here, sorry, my label's showing as Speaker 5 for some reason. We're close. They've signed the MSA, the commercials are agreed, and they want to start integration testing the week after next.
+[00:04:03] Priya Sharma: Which means they need a sandbox.
+[00:04:06] Speaker 5: Which means they need a sandbox, yes. I'll set up the sandbox tenant for the Axis pilot. Monday, latest.
+[00:04:14] Priya Sharma: Monday's fine. What else do they need from us?
+[00:04:18] Speaker 5: Their security team sent through a questionnaire. Two hundred and forty questions. It's brutal.
+[00:04:25] Ananya Iyer: Send it to me, I've done three of those this year. I'll follow up with the Axis security team on the questionnaire and get it back to them.
+[00:04:34] Priya Sharma: Timeline on that?
+[00:04:36] Ananya Iyer: I can't commit to one until I've seen how much of it we can lift from the last one. Could be two days, could be two weeks.
+[00:04:44] Priya Sharma: Okay, no date then, just keep me posted.
+[00:04:48] Speaker 5: There's one more thing on Axis. They want the SOC 2 report from our KYC vendor, not just ours. I don't have that.
+[00:04:57] Priya Sharma: Vikram manages that relationship, doesn't he?
+[00:05:00] Speaker 5: He does. He's on leave until Thursday though.
+[00:05:04] Priya Sharma: That's fine, they don't need it immediately. Vikram can get the vendor SOC 2 report to us by the fifteenth. I'll drop him a note. Someone put that on the list with his name on it.
+[00:05:16] Raj Menon: Noted.
+[00:05:18] Priya Sharma: And I should book the kickoff call before they change their minds. I'll do that EOD today.
+[00:05:25] Speaker 5: Good. One risk on Axis — their integration window overlaps with our Postgres upgrade. If the upgrade slips, their testing slips.
+[00:05:35] Priya Sharma: Noted. Raj, speaking of — where did we land on Postgres?
+[00:05:40] Raj Menon: Sixteen. We debated fifteen because it's more battle-tested but sixteen has the logical replication improvements we actually need for the read replicas. So, sixteen, decided.
+[00:05:53] Daniel Okafor: Agreed. Sixteen.
+[00:05:55] Priya Sharma: And how are we doing it without taking the platform down?
+[00:05:59] Raj Menon: Logical replication, cut over during a low-traffic window. It's not hard, it's just fiddly, and if I do it from memory at two in the morning I will get it wrong.
+[00:06:10] Priya Sharma: So write it down.
+[00:06:12] Raj Menon: Yeah. I'll write the migration runbook for the Postgres 16 upgrade. Next Friday, same as the alerting.
+[00:06:20] Priya Sharma: You've got three things due next Friday now.
+[00:06:23] Raj Menon: I'm aware. The alerting is half a day, the runbook is half a day. It's fine.
+[00:06:29] Ananya Iyer: Can I raise something? The upgrade window — do we have a rollback plan if the cutover fails?
+[00:06:36] Raj Menon: That'll be in the runbook.
+[00:06:38] Ananya Iyer: Okay. As long as it's written down.
+[00:06:42] Priya Sharma: Right. Compliance. Ananya, Q3.
+[00:06:46] Ananya Iyer: Yes. So the Q3 compliance report is the big one. It's the first one under the new reporting format, which means I can't just update last quarter's. I'll draft the Q3 compliance report by end of the quarter.
+[00:06:59] Priya Sharma: End of the quarter is the deadline or your target?
+[00:07:03] Ananya Iyer: It's the regulatory deadline. My target is a week before, but the commitment is end of quarter.
+[00:07:10] Priya Sharma: Understood.
+[00:07:12] Ananya Iyer: The other compliance thing is the KYC flow changed in July and the onboarding docs still describe the old one. Support are getting tickets about it.
+[00:07:22] Priya Sharma: How bad?
+[00:07:24] Ananya Iyer: Maybe fifteen tickets a week. Not a crisis, but it's noise. I'll update the onboarding docs for the new KYC flow by end of the month.
+[00:07:34] Priya Sharma: Good.
+[00:07:36] Daniel Okafor: While we're on it — the pen test came back. Twelve findings, three of them high.
+[00:07:43] Priya Sharma: Three highs. What are they?
+[00:07:46] Daniel Okafor: I've skimmed the summary, I haven't gone through them properly. Let me review the pen test findings and come back with a plan. I'll have that by Tuesday next week.
+[00:07:57] Priya Sharma: Tuesday. And the rate limiting — that was one of the findings?
+[00:08:02] Daniel Okafor: It was. The public payouts API has no rate limiting at all, which is... an oversight. I'll add rate limiting to the public payouts API. That's a fortnight of work realistically, so in two weeks.
+[00:08:16] Priya Sharma: Two weeks. Okay.
+[00:08:19] Daniel Okafor: And related — we've still got the v1 refunds endpoint live with no auth on the callback. It's used by exactly one merchant who we've been trying to migrate for a year.
+[00:08:31] Speaker 5: Two merchants. I moved one of them last month.
+[00:08:34] Daniel Okafor: One merchant then. I'll deprecate the v1 refunds endpoint by end of quarter. That gives them plenty of notice.
+[00:08:42] Priya Sharma: Do it. Meera, you had something on Finance?
+[00:08:47] Speaker 5: Yes. Finance closed July but the settlement figures don't tie out. There's a gap of about two lakh between what we say we settled and what the bank statements show.
+[00:08:58] Priya Sharma: Is that the double-charge?
+[00:09:01] Speaker 5: Partly, but not all of it. I'll reconcile the July settlement figures with Finance and work out where the rest is. Friday.
+[00:09:10] Priya Sharma: This Friday?
+[00:09:12] Speaker 5: This Friday.
+[00:09:14] Priya Sharma: Okay. Anything else on Finance?
+[00:09:17] Speaker 5: No.
+[00:09:19] Priya Sharma: Right, board pack. The board meeting's in a fortnight and they want the payment volume story. I'll prepare the board slide on payment volume — Thursday next week, so I've got time to iterate on it.
+[00:09:33] Ananya Iyer: Do they want the incident in there?
+[00:09:36] Priya Sharma: Good question. I think yes, briefly, with the fix. Hiding it would be worse. But let me think about the framing.
+[00:09:44] Raj Menon: Haan, aur ek chhoti si cheez — the merchant dashboard is loading really slowly since Thursday's deploy. Main woh dashboard ka issue kal tak fix kar dunga, it's probably just a missing index.
+[00:09:57] Priya Sharma: Sorry, in English for the notes?
+[00:10:00] Raj Menon: Sorry — the merchant dashboard has been slow since Thursday's deploy. I'll fix the merchant dashboard loading issue by tomorrow, it's most likely a missing index.
+[00:10:11] Priya Sharma: Thank you. That's four things for you tomorrow-to-next-Friday, Raj. Are you actually okay?
+[00:10:18] Raj Menon: The dashboard thing is twenty minutes. The load test results is an email. I'm fine.
+[00:10:24] Priya Sharma: Okay. Shout if not.
+[00:10:27] Daniel Okafor: Someone should really clean up the old feature flags at some point. We've got about ninety of them and I'd guess sixty are dead.
+[00:10:36] Priya Sharma: Agreed, but not this sprint and I'm not assigning it. Put it on the backlog.
+[00:10:42] Daniel Okafor: Fair.
+[00:10:44] Ananya Iyer: Are we hiring for the platform team this quarter or not? I keep getting asked.
+[00:10:50] Priya Sharma: Not resolved. It's with the board. I'll know after the fourteenth.
+[00:10:56] Ananya Iyer: Okay. That's an open question then.
+[00:10:59] Priya Sharma: It is. Anything else? Meera?
+[00:11:03] Speaker 5: One small thing. The dispute flow design has been sitting in Figma for three weeks with no review. It's blocking the front-end work.
+[00:11:12] Priya Sharma: Who needs to be in that?
+[00:11:14] Speaker 5: Me, Daniel, and someone from support. I'll schedule a design review for the dispute flow — I'll find a slot that works, I'm not going to promise a date until I've seen calendars.
+[00:11:26] Priya Sharma: Fine.
+[00:11:28] Speaker 5: And the org chart on the intranet is six months out of date. HR asked twice.
+[00:11:34] Priya Sharma: Ah, that's mine. I'll send the updated org chart to HR. No date, I'll just do it.
+[00:11:41] Daniel Okafor: One risk I want on the record — if the Postgres upgrade and the Axis integration window collide, we will have two teams debugging at once and we don't have the people for it.
+[00:11:52] Raj Menon: Agreed. That's a real risk.
+[00:11:55] Priya Sharma: Noted, and I'll raise it with Axis if it looks like it's going to happen.
+[00:12:01] Ananya Iyer: Also on risks — we still have a single point of failure on the KYC vendor. If they go down, onboarding stops. Just flagging it, no action.
+[00:12:12] Priya Sharma: Flagged. Okay, I think that's everything. Let me read back what I have. Raj: duplicate-charge fix tomorrow, dashboard fix tomorrow, load test results tomorrow, alerting and runbook next Friday. Daniel: pen test review Tuesday, rate limiting in two weeks, v1 refunds deprecation end of quarter, caching whenever. Ananya: RBI reporting question, Axis questionnaire no date, Q3 report end of quarter, onboarding docs end of month. Meera: sandbox Monday, July reconciliation Friday, design review TBD. Me: kickoff call today, board slide Thursday next week, org chart. And Vikram owes us the vendor SOC 2 by the fifteenth. Did I miss anything?
+[00:12:52] Daniel Okafor: You didn't miss anything.
+[00:12:54] Speaker 5: Sounds right.
+[00:12:56] Priya Sharma: Great. Same time in two weeks. Thanks everyone.

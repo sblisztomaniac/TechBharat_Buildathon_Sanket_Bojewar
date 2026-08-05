@@ -233,3 +233,10 @@ __marimo__/
 # Reference material (not mine to redistribute)
 *.pdf
 hitl.png
+
+# Local venv
+.venv/
+
+# Scratch
+*.jsonl
+eval/last-run.json

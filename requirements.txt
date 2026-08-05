@@ -1,0 +1,22 @@
+# Agentic AI Meeting Assistant — see spec.md §2
+
+# LLM (provider seam: only app/extract.py imports this)
+google-genai>=2.16.0
+
+# Extraction contract
+pydantic>=2.9
+
+# Web (Phase 3)
+fastapi>=0.115
+uvicorn[standard]>=0.32
+jinja2>=3.1
+python-multipart>=0.0.12
+
+# Config
+python-dotenv>=1.0
+
+# GitHub integration (Phase 3) — REST via plain HTTP
+httpx>=0.27
+
+# Tests
+pytest>=8.3

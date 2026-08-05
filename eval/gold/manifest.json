@@ -1,0 +1,9 @@
+{
+  "title": "Product & Platform Sync",
+  "meeting_date": "2026-08-04",
+  "transcript": "transcript.txt",
+  "labels": "labels.json",
+  "roster": "roster.json",
+  "provenance": "synthetic",
+  "note": "Stand-in for the gold set released at kickoff. Replace transcript.txt and labels.json with the real files and update this manifest; eval/load_gold.py absorbs format differences."
+}

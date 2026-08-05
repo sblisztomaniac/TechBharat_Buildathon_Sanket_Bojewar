@@ -1,0 +1,374 @@
+"""The provider seam — spec.md §3. The only module that imports a model SDK.
+
+Two passes (spec.md §5):
+
+1. structured extraction into ``MeetingRecord``
+2. a recall sweep handed the transcript plus what pass 1 found, asked only what
+   was missed; new items merge in tagged ``source="sweep"``
+
+Every result is cached to ``.cache/{file_sha}_{prompt_sha}.json``. Iterating the
+matcher or the scorer re-reads that cache and costs nothing; only a genuine
+prompt, model or schema change earns a new call.
+
+On a schema validation failure: retry once with the error fed back, then stop
+and surface the raw response. Never salvage partial output — silently dropping
+items is invisible recall loss, and recall is the metric weighted highest.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import time
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any, TypeVar
+
+from pydantic import BaseModel, ValidationError
+
+from app.models import (
+    ActionItem,
+    ExtractedItem,
+    ExtractedRecord,
+    ItemSource,
+    MeetingRecord,
+    SweepResult,
+)
+from app.prompts import EXTRACTION_PROMPT, SWEEP_PROMPT, format_existing_items
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_MODEL = "gemini-2.5-flash"
+
+T = TypeVar("T", bound=BaseModel)
+
+
+class ExtractionError(RuntimeError):
+    """Extraction failed. Carries the raw response so the failure is inspectable."""
+
+    def __init__(self, message: str, raw: str | None = None) -> None:
+        super().__init__(message)
+        self.raw = raw
+
+
+@dataclass
+class ExtractionTrace:
+    """What ``extract_with_trace`` reports back to the eval harness."""
+
+    record: ExtractedRecord
+    model: str
+    elapsed_s: float
+    cached: bool
+    pass_count: int
+    cache_path: Path
+    prompt_sha: str
+
+
+# ---------------------------------------------------------------------------
+# Config
+# ---------------------------------------------------------------------------
+
+
+def _load_env() -> None:
+    """Read .env if python-dotenv is installed. Real env vars always win."""
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        return
+    load_dotenv(REPO_ROOT / ".env", override=False)
+
+
+def _cache_dir() -> Path:
+    path = Path(os.environ.get("CACHE_DIR", REPO_ROOT / ".cache"))
+    if not path.is_absolute():
+        path = REPO_ROOT / path
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _resolve_model(model: str | None) -> str:
+    return model or os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL
+
+
+# ---------------------------------------------------------------------------
+# Cache keys
+# ---------------------------------------------------------------------------
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def prompt_signature(model: str, meeting_date: date, sweep: bool) -> str:
+    """Hash of everything that would change the model's answer but is not the file.
+
+    Includes the schemas, so adding a field to ``ActionItem`` invalidates the
+    cache without anyone having to remember to clear it.
+    """
+    payload = json.dumps(
+        {
+            "extraction_prompt": EXTRACTION_PROMPT,
+            "sweep_prompt": SWEEP_PROMPT if sweep else None,
+            "record_schema": MeetingRecord.model_json_schema(),
+            "sweep_schema": SweepResult.model_json_schema() if sweep else None,
+            "model": model,
+            "meeting_date": meeting_date.isoformat(),
+            "sweep": sweep,
+        },
+        sort_keys=True,
+    )
+    return _sha(payload)[:16]
+
+
+def cache_path_for(transcript: str, model: str, meeting_date: date, sweep: bool) -> Path:
+    file_sha = _sha(transcript)[:16]
+    return _cache_dir() / f"{file_sha}_{prompt_signature(model, meeting_date, sweep)}.json"
+
+
+# ---------------------------------------------------------------------------
+# The model call
+# ---------------------------------------------------------------------------
+
+
+def _client():
+    """Construct the Gemini client. Imported lazily so cached runs need no SDK."""
+    from google import genai
+
+    _load_env()
+    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if not api_key:
+        raise ExtractionError(
+            "GEMINI_API_KEY is not set and no cache entry exists for this "
+            "transcript + prompt. Copy .env.example to .env and add a key from "
+            "https://aistudio.google.com/apikey"
+        )
+    return genai.Client(api_key=api_key)
+
+
+def _generate(
+    *,
+    client: Any,
+    model: str,
+    system_instruction: str,
+    contents: Any,
+    schema: type[T],
+) -> tuple[T, str]:
+    """One structured call. Returns the validated model and the raw JSON text."""
+    from google.genai import types
+
+    response = client.models.generate_content(
+        model=model,
+        contents=contents,
+        config=types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            response_mime_type="application/json",
+            response_schema=schema,
+            temperature=0.2,
+        ),
+    )
+    raw = response.text or ""
+
+    # The SDK validates and parses for us when it can; fall back to parsing the
+    # text ourselves so a partial SDK failure still surfaces a real error.
+    parsed = getattr(response, "parsed", None)
+    if isinstance(parsed, schema):
+        return parsed, raw
+    if parsed is not None and isinstance(parsed, dict):
+        return schema.model_validate(parsed), raw
+    if not raw.strip():
+        raise ExtractionError(f"{model} returned an empty response.", raw=raw)
+    return schema.model_validate_json(raw), raw
+
+
+def _generate_with_retry(
+    *,
+    client: Any,
+    model: str,
+    system_instruction: str,
+    contents: str,
+    schema: type[T],
+    label: str,
+) -> T:
+    """Retry once on a validation error, feeding the error back. Then stop.
+
+    spec.md §3: free models adhere to schemas less reliably than frontier
+    models, so one corrective round trip is worth it — but a second failure is
+    a real problem, and salvaging partial output would hide it.
+    """
+    try:
+        result, _ = _generate(
+            client=client,
+            model=model,
+            system_instruction=system_instruction,
+            contents=contents,
+            schema=schema,
+        )
+        return result
+    except (ValidationError, ValueError) as first_error:
+        raw = getattr(first_error, "raw", None)
+        retry_contents = (
+            f"{contents}\n\n"
+            f"---\n"
+            f"Your previous response did not validate against the required schema.\n"
+            f"The error was:\n\n{first_error}\n\n"
+            f"Return the same content again, corrected, as valid JSON matching the "
+            f"schema exactly. Do not drop any items while fixing it."
+        )
+        try:
+            result, _ = _generate(
+                client=client,
+                model=model,
+                system_instruction=system_instruction,
+                contents=retry_contents,
+                schema=schema,
+            )
+            return result
+        except (ValidationError, ValueError) as second_error:
+            raise ExtractionError(
+                f"{label}: {model} failed schema validation twice.\n"
+                f"First error: {first_error}\n"
+                f"Second error: {second_error}",
+                raw=raw,
+            ) from second_error
+
+
+# ---------------------------------------------------------------------------
+# Merge
+# ---------------------------------------------------------------------------
+
+
+def _dedupe_key(item: ActionItem) -> tuple[str, str]:
+    """Cheap in-run duplicate guard for the sweep.
+
+    Deliberately not the §9 fingerprint: that one is persistence-facing and
+    needs the meeting key. This only has to stop pass 2 re-reporting pass 1.
+    """
+    normalize = lambda s: " ".join(  # noqa: E731
+        "".join(c for c in (s or "").lower() if c.isalnum() or c.isspace()).split()
+    )
+    return (normalize(item.owner_raw), normalize(item.title))
+
+
+def _merge_sweep(
+    primary: list[ActionItem], swept: list[ActionItem]
+) -> list[ExtractedItem]:
+    """Tag pass 1's items ``primary``, append genuinely new sweep items."""
+    merged = [
+        ExtractedItem(**item.model_dump(), source=ItemSource.primary) for item in primary
+    ]
+    seen = {_dedupe_key(item) for item in primary}
+    for item in swept:
+        key = _dedupe_key(item)
+        if key in seen:
+            continue
+        seen.add(key)
+        merged.append(ExtractedItem(**item.model_dump(), source=ItemSource.sweep))
+    return merged
+
+
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
+
+
+def extract_with_trace(
+    transcript: str,
+    meeting_date: date,
+    *,
+    model: str | None = None,
+    sweep: bool = True,
+    refresh_cache: bool = False,
+) -> ExtractionTrace:
+    """Run extraction, returning the record plus what the eval harness needs.
+
+    ``elapsed_s`` on a cache hit is the latency the *live* call took when the
+    entry was written, not the time to read the file — a cache hit measures
+    disk, and latency is a scored metric.
+    """
+    model = _resolve_model(model)
+    cache_file = cache_path_for(transcript, model, meeting_date, sweep)
+
+    if cache_file.exists() and not refresh_cache:
+        payload = json.loads(cache_file.read_text(encoding="utf-8"))
+        return ExtractionTrace(
+            record=ExtractedRecord.model_validate(payload["record"]),
+            model=payload.get("model", model),
+            elapsed_s=payload.get("elapsed_s", 0.0),
+            cached=True,
+            pass_count=payload.get("pass_count", 1),
+            cache_path=cache_file,
+            prompt_sha=payload.get("prompt_sha", ""),
+        )
+
+    client = _client()
+    started = time.perf_counter()
+
+    system_instruction = EXTRACTION_PROMPT.format(meeting_date=meeting_date.isoformat())
+    primary = _generate_with_retry(
+        client=client,
+        model=model,
+        system_instruction=system_instruction,
+        contents=f"# Meeting transcript\n\n{transcript}",
+        schema=MeetingRecord,
+        label="pass 1 (extraction)",
+    )
+
+    swept: list[ActionItem] = []
+    pass_count = 1
+    if sweep:
+        sweep_instruction = SWEEP_PROMPT.format(
+            meeting_date=meeting_date.isoformat(),
+            existing_items=format_existing_items(primary.action_items),
+        )
+        sweep_result = _generate_with_retry(
+            client=client,
+            model=model,
+            system_instruction=sweep_instruction,
+            contents=f"# Meeting transcript\n\n{transcript}",
+            schema=SweepResult,
+            label="pass 2 (recall sweep)",
+        )
+        swept = sweep_result.missed_items
+        pass_count = 2
+
+    elapsed = time.perf_counter() - started
+
+    record = ExtractedRecord(
+        executive_summary=primary.executive_summary,
+        decisions=primary.decisions,
+        open_questions=primary.open_questions,
+        risks=primary.risks,
+        action_items=_merge_sweep(primary.action_items, swept),
+    )
+
+    cache_file.write_text(
+        json.dumps(
+            {
+                "record": record.model_dump(mode="json"),
+                "model": model,
+                "elapsed_s": round(elapsed, 3),
+                "pass_count": pass_count,
+                "meeting_date": meeting_date.isoformat(),
+                "prompt_sha": prompt_signature(model, meeting_date, sweep),
+                "transcript_sha256": _sha(transcript),
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    return ExtractionTrace(
+        record=record,
+        model=model,
+        elapsed_s=elapsed,
+        cached=False,
+        pass_count=pass_count,
+        cache_path=cache_file,
+        prompt_sha=prompt_signature(model, meeting_date, sweep),
+    )
+
+
+def extract(transcript: str, meeting_date: date) -> ExtractedRecord:
+    """The seam declared in spec.md §3. Nothing outside this file imports an SDK."""
+    return extract_with_trace(transcript, meeting_date).record

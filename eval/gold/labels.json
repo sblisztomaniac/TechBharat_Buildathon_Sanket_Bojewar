@@ -1,0 +1,127 @@
+[
+  {
+    "title": "Merge and deploy the duplicate-charge fix in the settlement job",
+    "owner": "Raj Menon",
+    "due_date": "2026-08-05",
+    "due_date_raw": "tomorrow"
+  },
+  {
+    "title": "Add alerting for the webhook retry queue",
+    "owner": "Raj Menon",
+    "due_date": "2026-08-14",
+    "due_date_raw": "next Friday"
+  },
+  {
+    "title": "Share the load test results with the team",
+    "owner": "Raj Menon",
+    "due_date": "2026-08-05",
+    "due_date_raw": "tomorrow"
+  },
+  {
+    "title": "Write the migration runbook for the Postgres 16 upgrade",
+    "owner": "Raj Menon",
+    "due_date": "2026-08-14",
+    "due_date_raw": "next Friday"
+  },
+  {
+    "title": "Fix the merchant dashboard loading issue",
+    "owner": "Raj Menon",
+    "due_date": "2026-08-05",
+    "due_date_raw": "kal tak / by tomorrow",
+    "notes": "Committed in a code-switched Hindi-English line, then repeated in English."
+  },
+  {
+    "title": "Check whether the double-charge triggers an RBI reporting obligation",
+    "owner": "Ananya Iyer",
+    "due_date": null,
+    "due_date_raw": null
+  },
+  {
+    "title": "Follow up with the Axis security team on the questionnaire",
+    "owner": "Ananya Iyer",
+    "due_date": null,
+    "due_date_raw": null,
+    "notes": "Owner explicitly refused to commit to a date."
+  },
+  {
+    "title": "Draft the Q3 compliance report",
+    "owner": "Ananya Iyer",
+    "due_date": "2026-09-30",
+    "due_date_raw": "end of the quarter"
+  },
+  {
+    "title": "Update the onboarding docs for the new KYC flow",
+    "owner": "Ananya Iyer",
+    "due_date": "2026-08-31",
+    "due_date_raw": "end of the month"
+  },
+  {
+    "title": "Review the pen test findings and come back with a plan",
+    "owner": "Daniel Okafor",
+    "due_date": "2026-08-11",
+    "due_date_raw": "Tuesday next week"
+  },
+  {
+    "title": "Add rate limiting to the public payouts API",
+    "owner": "Daniel Okafor",
+    "due_date": "2026-08-18",
+    "due_date_raw": "in two weeks"
+  },
+  {
+    "title": "Deprecate the v1 refunds endpoint",
+    "owner": "Daniel Okafor",
+    "due_date": "2026-09-30",
+    "due_date_raw": "end of quarter"
+  },
+  {
+    "title": "Look into the caching layer on the ledger reads",
+    "owner": "Daniel Okafor",
+    "due_date": null,
+    "due_date_raw": null,
+    "notes": "Deliberately weak and aspirational. Should be extracted at low confidence, not dropped."
+  },
+  {
+    "title": "Set up the sandbox tenant for the Axis pilot",
+    "owner": "Meera Krishnan",
+    "due_date": "2026-08-10",
+    "due_date_raw": "Monday",
+    "notes": "Speaker label is the generic 'Speaker 5'; identity is stated in-line at 00:03:48."
+  },
+  {
+    "title": "Reconcile the July settlement figures with Finance",
+    "owner": "Meera Krishnan",
+    "due_date": "2026-08-07",
+    "due_date_raw": "this Friday"
+  },
+  {
+    "title": "Schedule a design review for the dispute flow",
+    "owner": "Meera Krishnan",
+    "due_date": null,
+    "due_date_raw": null
+  },
+  {
+    "title": "Book the Axis pilot kickoff call",
+    "owner": "Priya Sharma",
+    "due_date": "2026-08-04",
+    "due_date_raw": "EOD today"
+  },
+  {
+    "title": "Prepare the board slide on payment volume",
+    "owner": "Priya Sharma",
+    "due_date": "2026-08-13",
+    "due_date_raw": "Thursday next week"
+  },
+  {
+    "title": "Send the updated org chart to HR",
+    "owner": "Priya Sharma",
+    "due_date": null,
+    "due_date_raw": null
+  },
+  {
+    "title": "Get the vendor SOC 2 report to the team",
+    "owner": "Vikram",
+    "due_date": "2026-08-15",
+    "due_date_raw": "by the fifteenth",
+    "notes": "Deliberately absent from the roster. Must resolve to UNRESOLVED, loudly, in Phase 2."
+  }
+]
