@@ -11,7 +11,7 @@
 
 Seven metrics are scored. Four — zero unapproved actions, duplicate suppression, sub-3-minute latency, audit log — are **architectural**: free if designed in on day one, expensive to retrofit. Three — recall ≥80%, precision ≥75%, owner accuracy ≥85% — are a **tuning loop** that only converges if there's a scoring harness to tune against.
 
-Therefore: build the eval harness before the feature work, and put the approval gate in the type system rather than in the UI.
+Therefore: build the eval harness before the feature work, and enforce the approval gate against the database rather than in the UI.
 
 ---
 
@@ -109,10 +109,10 @@ Resolution happens **after** extraction, in Python. `owner_resolved`, `due_date`
 
 | Table | Key columns |
 |---|---|
-| `meetings` | `id`, `file_sha256` (unique), `title`, `meeting_date`, `uploaded_at`, `raw_transcript`, `record_json` |
+| `meetings` | `id`, `file_sha256` (unique), `meeting_key`, `title`, `meeting_date`, `uploaded_at`, `raw_transcript`, `record_json` |
 | `action_items` | `id`, `meeting_id`, `fingerprint` (unique), `title`, `description`, `owner_raw`, `owner_resolved`, `due_date`, `priority`, `confidence`, `evidence`, `status`, `github_issue_url`, `error`, `source` |
 | `roster` | `id`, `meeting_id`, `name`, `aliases`, `email`, `github_username` |
-| `audit_log` | `id`, `ts`, `actor`, `action`, `item_id`, `meeting_id`, `payload_json`, `evidence` |
+| `audit_log` | `id`, `ts`, `run_id`, `actor`, `action`, `item_id`, `meeting_id`, `payload_json`, `evidence` — append-only |
 
 `status` ∈ `pending` · `approved` · `rejected` · `created` · `failed`
 `source` ∈ `primary` · `sweep`
@@ -138,9 +138,10 @@ extract.py   PASS 1: structured extraction → MeetingRecord
    ▼
 resolve.py   owners → roster lookup      (§6)
              dates  → anchored to meeting_date  (§7)
-             fingerprint = sha256(meeting_id + normalize(owner_raw) + normalize(title))
-             ^ owner_RAW, not owner_resolved — the human can edit the resolved
-               owner, and a mutable fingerprint breaks duplicate suppression
+             meeting_key = sha256(normalize(title) + meeting_date)
+             fingerprint = sha256(meeting_key + normalize(owner_raw) + normalize(title))
+             ^ meeting_KEY not meeting_id, owner_RAW not owner_resolved — both
+               must survive an edited re-upload. See §9.
    │
    ▼
 store.py     upsert by fingerprint; previously-rejected items stay rejected
@@ -159,11 +160,15 @@ github.py    1. recap issue (summary only)  2. child issues linking to it
 
 ### The approval gate
 
-`github.create_issue()` accepts **only** an `ApprovedItem` — a frozen dataclass whose constructor is private to the approval handler and cannot be built without first writing an audit row. There is no other code path from the application into the GitHub API.
+`github.create_issue()` accepts **only** an `ApprovedItem` — a frozen dataclass carrying the item payload plus the `audit_id` of the row recording its approval.
 
-"Zero unapproved actions" is a property of the type system, not of developer discipline.
+**Python cannot truly make a constructor private, so the guarantee is not a language feature.** It rests on three layers, only the last of which is enforced at runtime:
 
-**Verification:** grep for any import of `github` outside the approval handler. Must return nothing. Covered by a unit test (§13).
+1. **Convention** — `ApprovedItem` is constructed in exactly one place, the approval handler
+2. **A test** — no module outside the approval handler imports `github` (§13). Catches drift at commit time, not at runtime
+3. **A runtime check** — `create_issue()` looks up `audit_id` in `audit_log` and refuses if the row is missing, or if its `action` is not `approved`, or if its `item_id` doesn't match the payload
+
+Layer 3 is the real gate. Even if someone hand-constructs an `ApprovedItem`, they cannot fabricate an approval audit row that the database will confirm. "Zero unapproved actions" therefore means *no issue exists without a corresponding approval row* — which is exactly what a judge reading the audit log verifies.
 
 ---
 
@@ -218,9 +223,15 @@ Nothing is auto-suppressed. Recall (80%) outweighs precision (75%), so the extra
 Two independent layers:
 
 1. **File level** — `sha256(raw_transcript)`. Identical re-upload short-circuits before extraction. This is the judge's literal test.
-2. **Item level** — `fingerprint = sha256(meeting_id + normalize(owner_raw) + normalize(title))`. Catches near-duplicates when a file is re-uploaded with edits.
+2. **Item level** — `fingerprint = sha256(meeting_key + normalize(owner_raw) + normalize(title))`, where `meeting_key = sha256(normalize(title) + meeting_date)`. Catches near-duplicates when a file is re-uploaded with edits.
 
-> ⚠️ **The fingerprint uses `owner_raw`, never `owner_resolved`.** The human edits the resolved owner during review — that's the demo's *"edit one owner"* beat. If the fingerprint depended on it, a re-run would re-extract `UNRESOLVED`, compute a different fingerprint, and create a duplicate. `owner_raw` is whatever the model read from the transcript, so it's stable across runs.
+**Two components of that fingerprint are deliberate, and both were bugs in the first draft:**
+
+> ⚠️ **`meeting_key`, not `meeting_id`.** A meeting is identified by its *title + date*, not by the row created on upload. An edited transcript re-uploaded gets a new `file_sha256`, so a new `meetings` row and a new `meeting_id` — if items keyed on that, every item would look new and the whole set would duplicate. Keying on title+date means the same meeting deduplicates however many times the file is corrected.
+>
+> **Decision:** same title + same date = the same meeting. Different date, or a materially different title, = a different meeting. The upload page shows a banner when it detects a re-upload so the behaviour is never silent.
+
+> ⚠️ **`owner_raw`, not `owner_resolved`.** The human edits the resolved owner during review — that's the demo's *"edit one owner"* beat. If the fingerprint depended on it, a re-run would re-extract `UNRESOLVED`, compute a different fingerprint, and create a duplicate. `owner_raw` is what the model read from the transcript, so it's stable across runs.
 
 **Rejections persist by fingerprint.** A re-run recognises a previously-rejected item, marks it rejected, and never re-enters it into the queue. Idempotency covers *no duplicate human work*, not just *no duplicate issues*.
 
@@ -249,6 +260,20 @@ Creation is **three steps, in this order** — children link up to the recap and
 
 If step 2 partially fails, the recap still updates with whatever succeeded, and the failures are re-offered on the next run.
 
+### Crash-safe creation
+
+A create can succeed at GitHub and the process die before the URL is written to SQLite. A naive retry would then create a second issue — a duplicate that neither idempotency layer catches, because both live in the local database.
+
+**Every issue body carries a hidden marker:**
+
+```html
+<!-- meeting-assistant:fingerprint:a1b2c3d4 -->
+```
+
+Before creating anything, `create_issue()` searches the target repo for that fingerprint. A hit means the issue already exists: adopt its URL, mark the item `created`, create nothing. The marker is invisible in rendered Markdown, so it costs nothing visually.
+
+This makes creation idempotent **at the remote**, not just locally — the only place it can actually be guaranteed.
+
 **Partial failure:** creation continues past an error. Each item stores its own status plus issue URL or error text. A re-run recognises successes as duplicates and offers only failures again.
 
 **Dry-run mode:** `DRY_RUN=true` in `.env`. Approval still runs, audit rows are still written, and the UI shows the **exact payload that would be posted**, clearly marked as simulated. Lets a judge see the entire flow with zero credentials, and keeps my own test runs out of a real repo.
@@ -261,9 +286,13 @@ Target repo is always a **sandbox repo**, per the constraints.
 
 One row per **side effect** and per **human decision**, each carrying source evidence:
 
-`ts · actor · action · item_id · payload_json · evidence`
+`ts · run_id · actor · action · item_id · payload_json · evidence`
 
 Actions: `extracted`, `edited`, `approved`, `rejected`, `issue_created`, `issue_failed`, `dry_run_previewed`.
+
+**Append-only.** No `UPDATE`, no `DELETE` — an edit writes a new `edited` row rather than modifying the previous one, so the full history of an item is reconstructable. Enforced with a SQLite trigger that raises on update or delete against `audit_log`, which is both cheap and demonstrable to a judge.
+
+**`run_id`** is a UUID minted per upload and carried through every row that upload produces. It lets you answer "show me everything that happened in that run" in one query, and makes the second and third runs of the same file visibly distinct in the audit view — which is precisely the duplicate-suppression story.
 
 Answers all three clauses of requirement 9 — what the agent did, what it was based on, who approved it — without burying the judge in per-call noise.
 
@@ -285,7 +314,16 @@ latency    38s             target <180s  PASS
 
 plus explicit **matched / missed / invented** lists.
 
-**Matching is deterministic:** resolved owner must match, normalized title must clear a token-overlap threshold. Near-misses printed for manual review, never silently counted.
+**Matching is deterministic:**
+
+- **Owner** must match the gold label's owner (compared on resolved email where gold supplies one, otherwise on normalized name)
+- **Title** must clear **Jaccard ≥ 0.5** on normalized token sets — lowercase, strip punctuation, drop stopwords (`the a an to for of and will be by on in`)
+- Each gold item matches **at most one** extracted item; ties resolve to the highest Jaccard, so one extracted item can't satisfy two labels
+- Anything scoring **0.3–0.5** prints to a `NEAR MISS` list for eyeballing, and counts as **unmatched**
+
+The 0.5 threshold is a starting point, calibrated against the gold set on day one and then **frozen**. Changing the threshold mid-tuning changes the score without changing the system — which is exactly the self-deception the deterministic matcher exists to prevent. If it moves, the README records the before and after.
+
+**Gold label format** is unknown until kickoff. `eval/load_gold.py` is a thin adapter that normalizes whatever arrives (JSON, CSV, markdown table) into `[{title, owner, due_date}]`. Writing it takes minutes; guessing the format now would waste them.
 
 Deterministic matters more than semantic here: a non-deterministic matcher means a 3-point move might be the matcher rather than the prompt — which poisons the tuning loop the whole plan rests on.
 
@@ -300,7 +338,8 @@ Unit tests for the four **deterministic scored behaviours** only — roughly 20 
 1. **Date resolution** — each supported relative form against a fixed meeting date
 2. **Fingerprint stability** — same item, different phrasing/casing → same fingerprint
 3. **Idempotency** — same file twice produces zero new items and zero new issues
-4. **The approval gate** — `create_issue` cannot be called without an `ApprovedItem`; no module outside the approval handler imports `github`
+4. **The approval gate** — no module outside the approval handler imports `github`; `create_issue` rejects an `ApprovedItem` whose `audit_id` is missing from `audit_log`, whose row's action isn't `approved`, or whose `item_id` doesn't match the payload
+5. **Append-only audit** — an `UPDATE` or `DELETE` against `audit_log` raises
 
 Everything else is covered by the eval harness or verified manually. These four are exactly what judges probe, and they're the regressions that would silently cost a metric.
 
@@ -360,7 +399,15 @@ Four inputs, one button:
 - **Meeting title** — optional, defaults to the filename
 - `[ Process ]`
 
-While processing: a progress line naming the stage (*ingesting → extracting → recall sweep → resolving*) and an elapsed-seconds counter. That counter is not decoration — latency is a scored metric, and showing it makes the metric self-evidencing on camera.
+**Live progress.** Submitting POSTs, then redirects to a processing page showing the current stage (*ingesting → extracting → recall sweep → resolving*) and an elapsed-seconds counter. That counter is not decoration — latency is a scored metric, and showing it makes the metric self-evidencing on camera.
+
+A plain server-rendered form cannot update while work is in progress, so this needs **one endpoint and about fifteen lines of vanilla JavaScript**:
+
+- Processing runs in a background thread, writing stage + started_at to a `runs` row
+- `GET /meeting/{id}/status` returns `{stage, elapsed_s, done}` as JSON
+- The processing page polls it every second with `fetch()` and redirects to the review page on `done`
+
+No framework, no build step, no HTMX — that stays within the "no frontend framework" constraint. This is the only JavaScript in the project.
 
 If the same transcript was uploaded before, skip straight to the existing review page with a banner: *"Already processed on <date> — showing the existing record."* That's the duplicate-suppression demo beat, visible in one screen.
 
