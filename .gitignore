@@ -216,3 +216,20 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Project specific ---
+# Local database and extraction cache
+*.db
+*.sqlite
+*.sqlite3
+.cache/
+
+# Secrets
+*.key
+
+# OS
+.DS_Store
+
+# Reference material (not mine to redistribute)
+*.pdf
+hitl.png
