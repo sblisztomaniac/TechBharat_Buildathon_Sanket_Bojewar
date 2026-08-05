@@ -317,15 +317,97 @@ Evidence captured as GIFs via Claude in Chrome, embedded in the README and uploa
 
 ## 16. Phases
 
-| Phase | Window | Output |
-|---|---|---|
-| 0 | Wed 3–5 PM | Repo, `CLAUDE.md`, spec frozen, schema frozen |
-| 1 | Wed 5 PM–1 AM | **`eval/score.py` first**, then ingest + extract + store. Baseline recorded |
-| 2 | Thu → **CP1 11 AM** | Tune to targets. `resolve.py` (dates, owners). Unit tests |
-| 3 | Thu → **CP2 5 PM** | Review UI, approval gate, GitHub + recap, dry-run. Re-run proves no duplicates |
-| 4 | Thu evening | `/verify` end to end, GIF capture, Frontend Design pass |
-| 5 | Fri → **CP3 11 AM** | README with scores, demo video, Drive upload |
-| 6 | Fri 11 AM–3 PM | Buffer. Then, in order: audio → confidence suppression → code-switching |
+Each phase has an explicit **done-when** checklist. A build session stops at the end of its phase and reports back — it does not roll into the next one. After each phase, spawn Explore subagents to verify the checklist against the code before moving on.
+
+### Phase 0 — Setup · *Wed 3–5 PM*
+
+**Build:** repo, `CLAUDE.md`, `.env.example`, folder skeleton, `app/models.py`
+
+**Done when:**
+- Public repo contains `brief.md`, `spec.md`, `.gitignore` — pushed
+- `CLAUDE.md` states the locked constraints: Python only, no TypeScript/Next.js, no new services, no stretch goals until metrics pass
+- `app/models.py` contains the Pydantic models from §4, field-for-field
+- `.env.example` documents every variable (`GEMINI_API_KEY`, `GITHUB_TOKEN`, `GITHUB_REPO`, `DRY_RUN`)
+
+**Not in this phase:** no logic, no API calls.
+
+---
+
+### Phase 1 — Foundation · *Wed 5 PM–1 AM*
+
+**Build:** `eval/score.py` **first**, then `ingest.py`, `extract.py`, `store.py`
+
+**Done when:**
+- `python eval/score.py` runs against the gold transcript and prints all five metrics with PASS/FAIL against targets
+- It also prints **matched / missed / invented** lists
+- Extractions are cached to `.cache/`; a second run of the same file+prompt makes **zero API calls**
+- The same file ingested twice produces **zero new rows** in `action_items`
+- Baseline numbers are written into the README
+
+**Not in this phase:** no UI, no GitHub, no owner/date resolution.
+
+---
+
+### Phase 2 — Accuracy · *Thu → Checkpoint 1, 11 AM*
+
+**Build:** `resolve.py` (dates + owners), prompt tuning, unit tests
+
+**Done when:**
+- On gold: recall **≥0.80**, precision **≥0.75**, owner accuracy **≥0.85**, date resolution **≥0.90**
+- All 20 unit tests from §13 pass
+- An owner absent from the roster produces `UNRESOLVED` — not a crash, not a silent drop
+- The recall sweep (pass 2) demonstrably adds items the first pass missed
+
+**Not in this phase:** no UI, no GitHub.
+
+---
+
+### Phase 3 — Close the loop · *Thu → Checkpoint 2, 5 PM*
+
+**Build:** FastAPI + Jinja2 review screen, `ApprovedItem` gate, `github.py`, recap issue, dry-run mode
+
+**Done when:**
+- Upload → record → review → approve → a real GitHub issue appears, end to end
+- Editing an owner, rejecting an item, and approving the rest all work
+- An `UNRESOLVED` item **cannot** be approved — the control is disabled
+- `DRY_RUN=true` shows the exact payload and creates nothing
+- Re-running the same file creates **zero duplicate issues**, and a previously-rejected item stays rejected without being re-offered
+- The audit log has a row per side effect and per human decision, each with its evidence
+- `grep -r "import github"` finds it only in the approval handler
+
+**Not in this phase:** no visual polish, no audio.
+
+---
+
+### Phase 4 — Evidence · *Thu evening*
+
+**Build:** nothing new.
+
+**Done when:**
+- `/verify` has been run against the running app and its report is captured
+- GIFs exist for: the full happy path · editing an owner · rejecting an item · re-run showing no duplicates
+- Frontend Design skill pass applied to the review screen
+- End-to-end latency measured on a 45-minute transcript and confirmed **under 3 minutes**
+
+---
+
+### Phase 5 — Deliverables · *Fri → Checkpoint 3, 11 AM*
+
+**Done when:**
+- README contains: what it is · architecture diagram · metrics table with **real measured numbers** · model comparison (Flash vs Pro) · setup steps · embedded GIFs
+- Demo video follows the brief's narrative in §B.4 of `brief.md`
+- Public Drive folder holds the video and supporting docs
+- Everything pushed; Checkpoint 3 met
+
+---
+
+### Phase 6 — Buffer · *Fri 11 AM–3 PM*
+
+**Only start if every Phase 2 metric still passes.** In priority order: audio via Whisper → confidence-threshold suppression → code-switched Hindi/Telugu.
+
+**Done when:** whatever was attempted leaves **all Phase 2 metrics still passing.**
+
+**Hard rule:** if a stretch goal drops any metric below target, revert it. A scored must-have always outranks an unscored bonus.
 
 ---
 
