@@ -146,6 +146,31 @@ def _client():
     return genai.Client(api_key=api_key)
 
 
+class _SchemaFailure(Exception):
+    """Internal: a response that came back but did not validate.
+
+    Carries the raw text alongside the validation error, because "stop and
+    surface the raw response" is only useful if the raw response survives the
+    exception that reports it.
+    """
+
+    def __init__(self, error: Exception, raw: str, finish_reason: str | None) -> None:
+        super().__init__(str(error))
+        self.error = error
+        self.raw = raw
+        self.finish_reason = finish_reason
+
+
+def _finish_reason(response: Any) -> str | None:
+    """Why generation stopped. MAX_TOKENS and SAFETY look identical to a
+    validation error downstream unless they are read off the response."""
+    candidates = getattr(response, "candidates", None) or []
+    if not candidates:
+        return None
+    reason = getattr(candidates[0], "finish_reason", None)
+    return getattr(reason, "name", None) or (str(reason) if reason else None)
+
+
 def _generate(
     *,
     client: Any,
@@ -153,8 +178,8 @@ def _generate(
     system_instruction: str,
     contents: Any,
     schema: type[T],
-) -> tuple[T, str]:
-    """One structured call. Returns the validated model and the raw JSON text."""
+) -> T:
+    """One structured call. Raises :class:`_SchemaFailure` if it does not validate."""
     from google.genai import types
 
     response = client.models.generate_content(
@@ -168,17 +193,23 @@ def _generate(
         ),
     )
     raw = response.text or ""
+    reason = _finish_reason(response)
 
     # The SDK validates and parses for us when it can; fall back to parsing the
     # text ourselves so a partial SDK failure still surfaces a real error.
     parsed = getattr(response, "parsed", None)
     if isinstance(parsed, schema):
-        return parsed, raw
-    if parsed is not None and isinstance(parsed, dict):
-        return schema.model_validate(parsed), raw
-    if not raw.strip():
-        raise ExtractionError(f"{model} returned an empty response.", raw=raw)
-    return schema.model_validate_json(raw), raw
+        return parsed
+    try:
+        if isinstance(parsed, dict):
+            return schema.model_validate(parsed)
+        if not raw.strip():
+            raise ValueError(
+                f"empty response (finish_reason={reason or 'unknown'})"
+            )
+        return schema.model_validate_json(raw)
+    except (ValidationError, ValueError) as error:
+        raise _SchemaFailure(error, raw, reason) from error
 
 
 def _generate_with_retry(
@@ -194,43 +225,43 @@ def _generate_with_retry(
 
     spec.md §3: free models adhere to schemas less reliably than frontier
     models, so one corrective round trip is worth it — but a second failure is
-    a real problem, and salvaging partial output would hide it.
+    a real problem, and salvaging partial output would hide it. Nothing here
+    ever returns a partially-parsed record: silently dropping items is
+    invisible recall loss.
     """
     try:
-        result, _ = _generate(
+        return _generate(
             client=client,
             model=model,
             system_instruction=system_instruction,
             contents=contents,
             schema=schema,
         )
-        return result
-    except (ValidationError, ValueError) as first_error:
-        raw = getattr(first_error, "raw", None)
+    except _SchemaFailure as first:
         retry_contents = (
             f"{contents}\n\n"
             f"---\n"
             f"Your previous response did not validate against the required schema.\n"
-            f"The error was:\n\n{first_error}\n\n"
+            f"The error was:\n\n{first.error}\n\n"
             f"Return the same content again, corrected, as valid JSON matching the "
             f"schema exactly. Do not drop any items while fixing it."
         )
         try:
-            result, _ = _generate(
+            return _generate(
                 client=client,
                 model=model,
                 system_instruction=system_instruction,
                 contents=retry_contents,
                 schema=schema,
             )
-            return result
-        except (ValidationError, ValueError) as second_error:
+        except _SchemaFailure as second:
             raise ExtractionError(
-                f"{label}: {model} failed schema validation twice.\n"
-                f"First error: {first_error}\n"
-                f"Second error: {second_error}",
-                raw=raw,
-            ) from second_error
+                f"{label}: {model} failed schema validation twice — stopping rather "
+                f"than salvaging partial output.\n"
+                f"  first  (finish_reason={first.finish_reason}): {first.error}\n"
+                f"  second (finish_reason={second.finish_reason}): {second.error}",
+                raw=second.raw or first.raw,
+            ) from second.error
 
 
 # ---------------------------------------------------------------------------

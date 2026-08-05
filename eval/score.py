@@ -250,6 +250,13 @@ def score_run(
     ]
 
 
+def source_of(item: ActionItem) -> str:
+    """``source`` as a plain string. A str-Enum member renders as
+    "ItemSource.sweep" under an f-string, which is noise in a report."""
+    source = getattr(item, "source", "primary")
+    return getattr(source, "value", str(source))
+
+
 def _extracted_owner(item: ActionItem) -> str | None:
     """Owner to compare against gold.
 
@@ -351,7 +358,7 @@ def print_report(
         print(f"      gold: {g['title']}")
         print(
             f"      owner {flag} got {_extracted_owner(x)!r} · gold {g['owner']!r}"
-            f" · conf {x.confidence:.2f} · {getattr(x, 'source', 'primary')}"
+            f" · conf {x.confidence:.2f} · {source_of(x)}"
         )
     print()
 
@@ -370,7 +377,7 @@ def print_report(
         x = got[i]
         print(
             f"  {x.title}  ({x.owner_raw}, conf {x.confidence:.2f},"
-            f" {getattr(x, 'source', 'primary')})"
+            f" {source_of(x)})"
         )
     print()
 
@@ -412,6 +419,14 @@ def metrics_to_dict(metrics: list[Metric], meta: dict[str, Any]) -> dict[str, An
 # --------------------------------------------------------------------------
 # Entry point
 # --------------------------------------------------------------------------
+
+
+def _display_path(path: Path) -> str:
+    """Repo-relative when possible; the gold set may live anywhere."""
+    try:
+        return str(path.resolve().relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
 
 
 def load_manifest(gold_dir: Path) -> dict[str, Any]:
@@ -457,13 +472,21 @@ def main(argv: list[str] | None = None) -> int:
     transcript = ingest.load_transcript(transcript_path)
 
     started = time.perf_counter()
-    trace = extract_mod.extract_with_trace(
-        transcript.as_prompt_text(),
-        meeting_date,
-        model=args.model,
-        sweep=not args.no_sweep,
-        refresh_cache=args.refresh_cache,
-    )
+    try:
+        trace = extract_mod.extract_with_trace(
+            transcript.as_prompt_text(),
+            meeting_date,
+            model=args.model,
+            sweep=not args.no_sweep,
+            refresh_cache=args.refresh_cache,
+        )
+    except extract_mod.ExtractionError as error:
+        # A stack trace here tells the reader nothing they need. The message
+        # does, and the raw response is what makes a schema failure debuggable.
+        print(f"\nextraction failed\n\n  {error}\n", file=sys.stderr)
+        if error.raw:
+            print(f"raw response (first 2000 chars):\n{error.raw[:2000]}\n", file=sys.stderr)
+        return 2
     wall_clock = time.perf_counter() - started
 
     # A cache hit measures disk, not the system. Report the latency the live
@@ -477,8 +500,8 @@ def main(argv: list[str] | None = None) -> int:
     meta = {
         "title": title,
         "meeting_date": meeting_date.isoformat(),
-        "transcript": str(transcript_path.relative_to(REPO_ROOT)),
-        "labels": str(labels_path.relative_to(REPO_ROOT)),
+        "transcript": _display_path(transcript_path),
+        "labels": _display_path(labels_path),
         "model": trace.model,
         "cached": trace.cached,
         "pass_count": trace.pass_count,
@@ -488,7 +511,7 @@ def main(argv: list[str] | None = None) -> int:
         "transcript_words": transcript.word_count,
         "gold_items": len(gold),
         "extracted_items": len(got),
-        "sweep_items": sum(1 for i in got if getattr(i, "source", "primary") == "sweep"),
+        "sweep_items": sum(1 for i in got if source_of(i) == "sweep"),
         "match_threshold": MATCH_THRESHOLD,
         "near_miss_floor": NEAR_MISS_FLOOR,
     }
