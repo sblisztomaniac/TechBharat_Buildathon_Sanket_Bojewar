@@ -133,12 +133,30 @@ def test_prompt_signature_covers_the_schema():
 # ---------------------------------------------------------------------------
 
 
-def test_fingerprint_ignores_casing_punctuation_and_word_order():
+def test_fingerprint_ignores_casing_punctuation_and_stopwords():
     key = store.meeting_key("Product & Platform Sync", MEETING_DATE)
     a = store.fingerprint(key, "Priya", "Send the revised pricing deck to Legal")
     b = store.fingerprint(key, "priya ", "send revised pricing deck to Legal!")
-    c = store.fingerprint(key, "PRIYA", "Send Legal the revised pricing deck")
-    assert a == b == c
+    assert a == b
+
+
+def test_fingerprint_is_word_order_sensitive_on_purpose():
+    """Order carries meaning, so the fingerprint must not discard it.
+
+    normalize() used to sort tokens before hashing, which absorbed word
+    reordering — and with it absorbed reversals that mean the opposite thing.
+    Both pairs below hashed identically under the old behaviour, and the second
+    commitment was silently swallowed as a duplicate. spec.md §8 is explicit
+    that nothing is auto-suppressed, so a surplus near-duplicate the reviewer
+    can reject beats a real item that never reaches them.
+    """
+    key = store.meeting_key("Sync", MEETING_DATE)
+    assert store.fingerprint(
+        key, "Raj", "Migrate database before deploying frontend"
+    ) != store.fingerprint(key, "Raj", "Migrate frontend before deploying database")
+    assert store.fingerprint(
+        key, "Priya", "Move the meeting from Monday to Friday"
+    ) != store.fingerprint(key, "Priya", "Move the meeting from Friday to Monday")
 
 
 def test_fingerprint_separates_different_owners_and_titles():

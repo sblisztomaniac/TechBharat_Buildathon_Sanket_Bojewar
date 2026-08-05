@@ -65,6 +65,36 @@ def run(
         title = transcript_path.stem.replace("_", " ").replace("-", " ").strip()
 
     conn = store.connect(db)
+    try:
+        return _run_within(
+            conn,
+            transcript=transcript,
+            transcript_path=transcript_path,
+            title=title,
+            meeting_date=meeting_date,
+            roster_path=roster_path,
+            actor=actor,
+            model=model,
+            sweep=sweep,
+        )
+    finally:
+        # An extraction failure or a lost fingerprint race must not leak the
+        # connection — Phase 3 runs this inside a long-lived FastAPI process.
+        conn.close()
+
+
+def _run_within(
+    conn,
+    *,
+    transcript,
+    transcript_path: Path,
+    title: str,
+    meeting_date: date,
+    roster_path: str | Path | None,
+    actor: str,
+    model: str | None,
+    sweep: bool,
+) -> RunResult:
     run_id = store.new_run_id()
 
     meeting = store.upsert_meeting(
@@ -115,7 +145,6 @@ def run(
         },
         evidence=f"{len(transcript.turns)} turns, {transcript.word_count} words",
     )
-    conn.close()
 
     return RunResult(
         run_id=run_id,

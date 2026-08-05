@@ -94,12 +94,39 @@ def normalize_owner(owner: str | None) -> str:
     return _WS.sub(" ", text).strip()
 
 
-def owners_match(gold_owner: str, extracted_owner: str | None) -> bool:
+def ambiguous_first_names(roster: list[dict[str, Any]] | None) -> frozenset[str]:
+    """First names shared by two or more people on the roster.
+
+    spec.md §6 allows first-name matching *"only if unambiguous within the
+    roster."* Without the roster there is nothing to check against, so a bare
+    "Priya" would be scored correct even in a meeting with two of them —
+    silently inflating owner accuracy, which is a graded metric.
+    """
+    if not roster:
+        return frozenset()
+    counts: dict[str, int] = {}
+    for person in roster:
+        names = [person.get("name", "")] + list(person.get("aliases", []) or [])
+        first_tokens = {
+            normalize_owner(n).split()[0] for n in names if normalize_owner(n).split()
+        }
+        for token in first_tokens:
+            counts[token] = counts.get(token, 0) + 1
+    return frozenset(token for token, n in counts.items() if n > 1)
+
+
+def owners_match(
+    gold_owner: str,
+    extracted_owner: str | None,
+    ambiguous: frozenset[str] = frozenset(),
+) -> bool:
     """Compare on resolved email where gold supplies one, otherwise on name.
 
-    Names match on equality or on an unambiguous first-name basis — gold says
-    "Priya Sharma", the transcript said "Priya". A one-token extracted owner is
-    accepted when it is one of the gold owner's name tokens.
+    Names match on equality or on an **unambiguous** first-name basis — gold
+    says "Priya Sharma", the transcript said "Priya". A partial name is only
+    accepted when none of its tokens are shared by two people on the roster;
+    where they are, only a full match counts, because "Priya" genuinely does
+    not identify anyone.
     """
     gold = normalize_owner(gold_owner)
     got = normalize_owner(extracted_owner)
@@ -114,9 +141,11 @@ def owners_match(gold_owner: str, extracted_owner: str | None) -> bool:
         return False
     gold_parts = set(gold.split())
     got_parts = set(got.split())
-    if got_parts <= gold_parts or gold_parts <= got_parts:
-        return True
-    return False
+    if not (got_parts <= gold_parts or gold_parts <= got_parts):
+        return False
+    # A subset match rests entirely on the shared tokens. If any of them is a
+    # first name two people answer to, the match proves nothing.
+    return not (got_parts & gold_parts & ambiguous)
 
 
 # --------------------------------------------------------------------------
@@ -168,17 +197,29 @@ def match_items(gold: list[dict[str, Any]], got: list[ActionItem]) -> MatchResul
     for pair in candidates:
         if pair.gold_index in used_gold or pair.got_index in used_got:
             continue
-        used_gold.add(pair.gold_index)
-        used_got.add(pair.got_index)
         if pair.score >= MATCH_THRESHOLD:
+            used_gold.add(pair.gold_index)
+            used_got.add(pair.got_index)
             result.matched.append(pair)
-        else:
-            result.near_misses.append(pair)
 
     matched_gold = {p.gold_index for p in result.matched}
     matched_got = {p.got_index for p in result.matched}
     result.missed_gold = [i for i in range(len(gold)) if i not in matched_gold]
     result.invented = [i for i in range(len(got)) if i not in matched_got]
+
+    # §12: "anything scoring 0.3–0.5 prints to a NEAR MISS list for eyeballing."
+    # Scanned over the whole band rather than over the survivors of the greedy
+    # assignment — an earlier version let the assignment loop consume a pair
+    # before it was ever recorded, so the near miss most worth eyeballing (the
+    # one explaining an invented item) was the one that vanished. Restricted to
+    # pairs where a side actually went unmatched, since that is the question
+    # the list exists to answer: why didn't these two find each other?
+    result.near_misses = [
+        pair
+        for pair in candidates
+        if pair.score < MATCH_THRESHOLD
+        and (pair.gold_index not in matched_gold or pair.got_index not in matched_got)
+    ]
     return result
 
 
@@ -211,6 +252,7 @@ def score_run(
     got: list[ActionItem],
     match: MatchResult,
     elapsed_s: float,
+    ambiguous: frozenset[str] = frozenset(),
 ) -> list[Metric]:
     """Compute the five printed metrics.
 
@@ -228,7 +270,9 @@ def score_run(
     owner_correct = sum(
         1
         for p in match.matched
-        if owners_match(gold[p.gold_index]["owner"], _extracted_owner(got[p.got_index]))
+        if owners_match(
+            gold[p.gold_index]["owner"], _extracted_owner(got[p.got_index]), ambiguous
+        )
     )
     owner_acc = owner_correct / n_matched if n_matched else None
 
@@ -333,6 +377,7 @@ def print_report(
     got: list[ActionItem],
     match: MatchResult,
     meta: dict[str, Any],
+    ambiguous: frozenset[str] = frozenset(),
 ) -> None:
     print()
     print("=" * 72)
@@ -352,7 +397,7 @@ def print_report(
         print("  — none —")
     for p in sorted(match.matched, key=lambda x: x.gold_index):
         g, x = gold[p.gold_index], got[p.got_index]
-        owner_ok = owners_match(g["owner"], _extracted_owner(x))
+        owner_ok = owners_match(g["owner"], _extracted_owner(x), ambiguous)
         flag = " " if owner_ok else "✗"
         print(f"  [j={p.score:.2f}] {x.title}")
         print(f"      gold: {g['title']}")
@@ -450,6 +495,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--transcript", type=Path, help="Override the manifest transcript")
     parser.add_argument("--labels", type=Path, help="Override the manifest labels")
     parser.add_argument("--meeting-date", help="Override the manifest meeting date (YYYY-MM-DD)")
+    parser.add_argument("--roster", type=Path, help="Override the manifest roster")
     parser.add_argument("--model", help="Override GEMINI_MODEL for this run")
     parser.add_argument(
         "--no-sweep", action="store_true", help="Skip pass 2, the recall sweep"
@@ -468,10 +514,18 @@ def main(argv: list[str] | None = None) -> int:
     meeting_date = date.fromisoformat(args.meeting_date or manifest["meeting_date"])
     title = manifest.get("title", transcript_path.stem)
 
+    roster_name = manifest.get("roster")
+    roster_path = args.roster or (args.gold_dir / roster_name if roster_name else None)
+    roster = None
+    if roster_path and Path(roster_path).exists():
+        roster = json.loads(Path(roster_path).read_text(encoding="utf-8"))
+    ambiguous = ambiguous_first_names(roster)
+
+    # Latency is a scored metric, so the clock covers everything the system
+    # does — reading the files included, not just the model call.
+    started = time.perf_counter()
     gold = load_gold(labels_path)
     transcript = ingest.load_transcript(transcript_path)
-
-    started = time.perf_counter()
     try:
         trace = extract_mod.extract_with_trace(
             transcript.as_prompt_text(),
@@ -495,7 +549,7 @@ def main(argv: list[str] | None = None) -> int:
 
     got = trace.record.action_items
     match = match_items(gold, got)
-    metrics = score_run(gold, got, match, elapsed)
+    metrics = score_run(gold, got, match, elapsed, ambiguous)
 
     meta = {
         "title": title,
@@ -512,11 +566,13 @@ def main(argv: list[str] | None = None) -> int:
         "gold_items": len(gold),
         "extracted_items": len(got),
         "sweep_items": sum(1 for i in got if source_of(i) == "sweep"),
+        "roster": str(roster_path) if roster else None,
+        "ambiguous_first_names": sorted(ambiguous),
         "match_threshold": MATCH_THRESHOLD,
         "near_miss_floor": NEAR_MISS_FLOOR,
     }
 
-    print_report(metrics, gold, got, match, meta)
+    print_report(metrics, gold, got, match, meta, ambiguous)
 
     if args.json:
         args.json.write_text(

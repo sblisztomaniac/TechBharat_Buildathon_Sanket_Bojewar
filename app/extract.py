@@ -51,9 +51,24 @@ T = TypeVar("T", bound=BaseModel)
 class ExtractionError(RuntimeError):
     """Extraction failed. Carries the raw response so the failure is inspectable."""
 
-    def __init__(self, message: str, raw: str | None = None) -> None:
+    def __init__(
+        self, message: str, raw: str | None = None, finish_reason: str | None = None
+    ) -> None:
         super().__init__(message)
         self.raw = raw
+        self.finish_reason = finish_reason
+        """Structured, not just interpolated into the message: MAX_TOKENS is a
+        "raise the limit" problem and SAFETY is a "rewrite the prompt" problem,
+        and a caller should be able to tell them apart without regexing text."""
+
+
+class CorruptCacheError(ExtractionError):
+    """A cache entry exists but could not be read.
+
+    Its own type because the fix is different from a model failure: delete the
+    file and re-run. Writes are atomic now, so this should only appear for an
+    entry written before that change, or one edited by hand.
+    """
 
 
 @dataclass
@@ -128,6 +143,22 @@ def prompt_signature(model: str, meeting_date: date, sweep: bool) -> str:
 def cache_path_for(transcript: str, model: str, meeting_date: date, sweep: bool) -> Path:
     file_sha = _sha(transcript)[:16]
     return _cache_dir() / f"{file_sha}_{prompt_signature(model, meeting_date, sweep)}.json"
+
+
+def _write_cache_atomically(path: Path, payload: dict[str, Any]) -> None:
+    """Write to a temp file in the same directory, then rename over the target.
+
+    ``rename`` within a directory is atomic on POSIX, so a crash mid-write
+    leaves either the old entry or the new one — never a truncated file that
+    the next run would choke on. An extraction costs a minute and an API call;
+    losing one to a Ctrl-C at the wrong moment is worth two lines of care.
+    """
+    temp = path.with_suffix(f".{os.getpid()}.tmp")
+    try:
+        temp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------------------
@@ -248,12 +279,21 @@ def _generate_with_retry(
             schema=schema,
         )
     except _SchemaFailure as first:
+        # The model's own failing output has to go back with the error. Each
+        # call is stateless — there is no conversation history — so without it
+        # the "retry" is a second blind attempt at the transcript, not a
+        # correction of anything. Truncated because a huge invalid response
+        # would crowd out the transcript itself.
+        previous = (first.raw or "").strip()
+        if len(previous) > 20000:
+            previous = previous[:20000] + "\n…[truncated]"
         retry_contents = (
             f"{contents}\n\n"
             f"---\n"
-            f"Your previous response did not validate against the required schema.\n"
-            f"The error was:\n\n{first.error}\n\n"
-            f"Return the same content again, corrected, as valid JSON matching the "
+            f"Your previous response did not validate against the required schema.\n\n"
+            f"This is what you returned:\n\n{previous or '(empty response)'}\n\n"
+            f"This is the validation error it produced:\n\n{first.error}\n\n"
+            f"Return that same content again, corrected, as valid JSON matching the "
             f"schema exactly. Do not drop any items while fixing it."
         )
         try:
@@ -271,6 +311,7 @@ def _generate_with_retry(
                 f"  first  (finish_reason={first.finish_reason}): {first.error}\n"
                 f"  second (finish_reason={second.finish_reason}): {second.error}",
                 raw=second.raw or first.raw,
+                finish_reason=second.finish_reason or first.finish_reason,
             ) from second.error
 
 
@@ -331,9 +372,20 @@ def extract_with_trace(
     cache_file = cache_path_for(transcript, model, meeting_date, sweep)
 
     if cache_file.exists() and not refresh_cache:
-        payload = json.loads(cache_file.read_text(encoding="utf-8"))
+        try:
+            payload = json.loads(cache_file.read_text(encoding="utf-8"))
+            record = ExtractedRecord.model_validate(payload["record"])
+        except (json.JSONDecodeError, KeyError, ValidationError, OSError) as error:
+            # A half-written or hand-edited entry. Say so plainly and name the
+            # file to delete, rather than dying in a traceback three frames deep
+            # or — far worse — silently reading a truncated record as if it were
+            # the whole extraction.
+            raise CorruptCacheError(
+                f"Cache entry {cache_file} could not be read ({type(error).__name__}: "
+                f"{error}). Delete the file and re-run, or pass --refresh-cache."
+            ) from error
         return ExtractionTrace(
-            record=ExtractedRecord.model_validate(payload["record"]),
+            record=record,
             model=payload.get("model", model),
             elapsed_s=payload.get("elapsed_s", 0.0),
             cached=True,
@@ -383,20 +435,17 @@ def extract_with_trace(
         action_items=_merge_sweep(primary.action_items, swept),
     )
 
-    cache_file.write_text(
-        json.dumps(
-            {
-                "record": record.model_dump(mode="json"),
-                "model": model,
-                "elapsed_s": round(elapsed, 3),
-                "pass_count": pass_count,
-                "meeting_date": meeting_date.isoformat(),
-                "prompt_sha": prompt_signature(model, meeting_date, sweep),
-                "transcript_sha256": _sha(transcript),
-            },
-            indent=2,
-        ),
-        encoding="utf-8",
+    _write_cache_atomically(
+        cache_file,
+        {
+            "record": record.model_dump(mode="json"),
+            "model": model,
+            "elapsed_s": round(elapsed, 3),
+            "pass_count": pass_count,
+            "meeting_date": meeting_date.isoformat(),
+            "prompt_sha": prompt_signature(model, meeting_date, sweep),
+            "transcript_sha256": _sha(transcript),
+        },
     )
 
     return ExtractionTrace(

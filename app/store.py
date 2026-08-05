@@ -39,6 +39,12 @@ SCHEMA = """
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 
+-- Without this, SQLite's REPLACE conflict resolution deletes colliding rows
+-- WITHOUT firing DELETE triggers — which would let an INSERT OR REPLACE rewrite
+-- an audit row straight past the append-only guard below. Per-connection, so it
+-- has to be re-issued on every connect(), which is why it lives in SCHEMA.
+PRAGMA recursive_triggers = ON;
+
 CREATE TABLE IF NOT EXISTS meetings (
     id             INTEGER PRIMARY KEY,
     file_sha256    TEXT    NOT NULL UNIQUE,
@@ -66,10 +72,12 @@ CREATE TABLE IF NOT EXISTS action_items (
     confidence       REAL    NOT NULL,
     evidence         TEXT    NOT NULL,
     evidence_speaker TEXT,
-    status           TEXT    NOT NULL DEFAULT 'pending',
+    status           TEXT    NOT NULL DEFAULT 'pending'
+                     CHECK (status IN ('pending','approved','rejected','created','failed')),
     github_issue_url TEXT,
     error            TEXT,
-    source           TEXT    NOT NULL DEFAULT 'primary',
+    source           TEXT    NOT NULL DEFAULT 'primary'
+                     CHECK (source IN ('primary','sweep')),
     created_at       TEXT    NOT NULL
 );
 
@@ -134,17 +142,25 @@ AUDIT_ACTIONS = {
 
 
 def normalize(text: str | None) -> str:
-    """Casing-, punctuation- and word-order-insensitive form used for hashing.
+    """Casing- and punctuation-insensitive form used for hashing.
 
-    Tokens are sorted so that a re-extraction phrasing the same commitment in a
-    different order — "send the deck to Legal" vs "send Legal the deck" —
-    fingerprints identically and does not duplicate. That is the right trade for
-    a dedup key; the eval matcher deliberately does *not* sort, because there
-    order carries meaning.
+    Lowercase, strip punctuation, drop stopwords — so "Send the deck" and
+    "send deck!" are one item, which is what spec.md §13 asks of a fingerprint.
+
+    **Token order is preserved, deliberately.** An earlier version sorted the
+    tokens to also absorb word reordering. That bought a little extra dedup and
+    cost correctness: sorting is order-*blind*, not merely order-tolerant, so
+    "migrate database before deploying frontend" and "migrate frontend before
+    deploying database" hashed identically, and the second commitment was
+    silently swallowed as a duplicate. Two directions of "move the meeting from
+    Monday to Friday" collided the same way.
+
+    Silent loss is the wrong failure. spec.md §8 is explicit that nothing is
+    auto-suppressed and the human filters, so a surplus near-duplicate the
+    reviewer can reject beats a real item that never reaches them.
     """
     cleaned = "".join(c if c.isalnum() or c.isspace() else " " for c in (text or "").lower())
-    tokens = sorted(t for t in cleaned.split() if t and t not in STOPWORDS)
-    return " ".join(tokens)
+    return " ".join(t for t in cleaned.split() if t and t not in STOPWORDS)
 
 
 def _sha(text: str) -> str:
@@ -323,27 +339,36 @@ def upsert_items(
             continue
 
         source = getattr(item, "source", ItemSource.primary)
-        conn.execute(
-            """INSERT INTO action_items
-                   (meeting_id, fingerprint, title, description, owner_raw,
-                    due_date_raw, priority, confidence, evidence, evidence_speaker,
-                    status, source, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
-            (
-                meeting_id,
-                fp,
-                item.title,
-                item.description,
-                item.owner_raw,
-                item.due_date_raw,
-                item.priority.value if hasattr(item.priority, "value") else item.priority,
-                item.confidence,
-                item.evidence,
-                item.evidence_speaker,
-                source.value if hasattr(source, "value") else str(source),
-                now,
-            ),
-        )
+        try:
+            conn.execute(
+                """INSERT INTO action_items
+                       (meeting_id, fingerprint, title, description, owner_raw,
+                        due_date_raw, priority, confidence, evidence, evidence_speaker,
+                        status, source, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
+                (
+                    meeting_id,
+                    fp,
+                    item.title,
+                    item.description,
+                    item.owner_raw,
+                    item.due_date_raw,
+                    item.priority.value if hasattr(item.priority, "value") else item.priority,
+                    item.confidence,
+                    item.evidence,
+                    item.evidence_speaker,
+                    source.value if hasattr(source, "value") else str(source),
+                    now,
+                ),
+            )
+        except sqlite3.IntegrityError:
+            # The SELECT above and this INSERT are not one atomic step, so a
+            # concurrent upload of the same corrected file can slip between
+            # them. The UNIQUE index on fingerprint is what actually prevents
+            # the duplicate; losing the race just means the other writer got
+            # there first, which is the same outcome as finding the row above.
+            stats.already_present += 1
+            continue
         stats.inserted += 1
 
     conn.commit()
