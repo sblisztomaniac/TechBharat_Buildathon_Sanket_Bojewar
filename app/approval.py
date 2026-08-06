@@ -131,10 +131,24 @@ def edit_item(
     The fingerprint is deliberately untouched: §9 keys it on ``owner_raw`` and
     the model's original title precisely so that editing the resolved owner here
     does not make the next run of the same transcript look like new work.
+
+    Title and owner are refused blank rather than silently written empty. The
+    review form always submits both populated — from the item's current value
+    if the reviewer didn't touch the field, or ``UNRESOLVED`` from the owner
+    select's own placeholder option — so a blank value here only ever means the
+    request bypassed the form (§13's approval-gate probe does exactly this).
+    Writing it anyway would corrupt the item: an ``UNRESOLVED`` owner refused at
+    the gate would silently lose its sentinel and its title, leaving nothing for
+    the reviewer to act on.
     """
     actor = _require_reviewer(actor)
     item = _load(conn, item_id)
     run_id = run_id or store.current_run_id(conn, item["meeting_id"])
+
+    if "title" in fields and not (fields["title"] or "").strip():
+        raise ApprovalRefused("Title cannot be blank.")
+    if "owner_resolved" in fields and not (fields["owner_resolved"] or "").strip():
+        raise ApprovalRefused("Owner cannot be blank.")
 
     changed = store.update_item(conn, item_id, fields)
     if changed:

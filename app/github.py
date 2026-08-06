@@ -213,13 +213,22 @@ def _find_by_marker(repo: str, token: str, marker: str) -> tuple[dict[str, Any] 
     Returns ``(hit, warning)``. A search that errors is reported rather than
     treated as "no such issue": GitHub's issue index also lags creation by a few
     seconds, so a miss is weaker evidence than a hit.
+
+    ``is:issue`` is required in the query, not decorative — GitHub's search API
+    now 422s any ``/search/issues`` call without an explicit ``is:issue`` or
+    ``is:pull-request`` qualifier. Its absence 422'd on every call, which the
+    ``except`` below silently downgrades to "search unavailable, create
+    anyway" — exactly the fail-open path that turns this layer into a no-op.
+    The fake remote in ``tests/test_github_integration.py`` matches on path
+    only, so it could not have caught this; only a real API call did
+    (Phase 4's `docs/verify-report.md`).
     """
     try:
         data = _request(
             "GET",
             "/search/issues",
             token=token,
-            params={"q": f'repo:{repo} in:body "{marker}"', "per_page": 5},
+            params={"q": f'repo:{repo} in:body is:issue "{marker}"', "per_page": 5},
         )
     except GitHubError as error:
         return None, f"duplicate search unavailable ({error}); created without that check"

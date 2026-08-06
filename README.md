@@ -9,11 +9,16 @@ TechBharat Buildathon Cohort #2 · Use Case B · Sanket Bojewar
 - [`brief.md`](./brief.md) — the graded requirements. Frozen.
 - [`spec.md`](./spec.md) — every build decision, and why.
 
-> **Build status: Phase 3 of 6 complete.** The loop closes: upload a
+> **Build status: Phase 4 of 6 complete.** The loop closes: upload a
 > transcript, review the extracted commitments on a server-rendered screen,
 > edit or reject them, approve — and the approved ones become GitHub issues.
-> All five extraction metrics pass on the gold set. Visual polish and the demo
-> assets are Phase 4.
+> All five extraction metrics pass on the gold set. The review screen has had
+> its design pass, and the evidence for Phase 4's done-when list lives in
+> [`docs/verify-report.md`](./docs/verify-report.md) (the approval-gate probe,
+> plus a real defect it found and the fix), [`docs/real-run-evidence.md`](./docs/real-run-evidence.md)
+> (a live run against the sandbox repo, including a second real defect the
+> DRY_RUN-only pass couldn't have caught), and [`docs/gifs/`](./docs/gifs/).
+> README polish, the model comparison and the demo video are Phase 5.
 
 ---
 
@@ -233,7 +238,7 @@ thin adapter so the real labels drop in without touching anything else; see
 | 1 | Foundation — eval harness, ingest, extract, store | ✅ |
 | 2 | Accuracy — `resolve.py`, prompt tuning, the §13 test suite | ✅ |
 | 3 | Close the loop — review screen, approval gate, GitHub | ✅ |
-| 4 | Evidence — GIFs, design pass, measured latency | — |
+| 4 | Evidence — GIFs, design pass, measured latency | ✅ |
 | 5 | Deliverables — README, demo video, Drive folder | — |
 | 6 | Buffer — audio, then code-switched speech | — |
 

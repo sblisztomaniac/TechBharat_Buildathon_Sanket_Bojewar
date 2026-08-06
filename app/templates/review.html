@@ -64,9 +64,16 @@
   <form class="card item status-{{ row.status }}{% if row.status == 'rejected' %} muted{% endif %}"
         method="post" action="/meeting/{{ meeting.id }}/items/{{ row.id }}/approve">
 
+    <p class="docket">
+      <span class="docket-no">№ {{ '%02d'|format(loop.index) }} / {{ '%02d'|format(items|length) }}</span>
+      <span class="gauge{% if card.low_confidence %} low{% endif %}">
+        conf {{ '%.2f'|format(row.confidence) }}
+        <span class="gauge-track"><span class="gauge-fill" style="width: {{ (row.confidence * 100)|round|int }}%"></span></span>
+      </span>
+    </p>
+
     <p class="badges">
       {% if card.unresolved %}<span class="badge unresolved">⚠ UNRESOLVED</span>{% endif %}
-      <span class="badge conf">conf {{ '%.2f'|format(row.confidence) }}</span>
       {% if card.low_confidence %}<span class="badge low">low confidence</span>{% endif %}
       {% if row.source == 'sweep' %}<span class="badge sweep">found by recall sweep</span>{% endif %}
       <span class="badge status">{{ row.status }}</span>

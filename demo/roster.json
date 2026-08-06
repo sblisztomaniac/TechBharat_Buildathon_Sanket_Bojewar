@@ -1,0 +1,32 @@
+[
+  {
+    "name": "Priya Sharma",
+    "aliases": ["Priya"],
+    "email": "priya@cadenceapp.test",
+    "github_username": "priyasharma"
+  },
+  {
+    "name": "Rahul Verma",
+    "aliases": ["Rahul"],
+    "email": "rahul@cadenceapp.test",
+    "github_username": "rahulverma"
+  },
+  {
+    "name": "Sara Fernandes",
+    "aliases": ["Sara"],
+    "email": "sara@cadenceapp.test",
+    "github_username": "sarafernandes"
+  },
+  {
+    "name": "Imran Sheikh",
+    "aliases": ["Imran"],
+    "email": "imran@cadenceapp.test",
+    "github_username": "imransheikh"
+  },
+  {
+    "name": "Divya Nair",
+    "aliases": ["Divya"],
+    "email": "divya@cadenceapp.test",
+    "github_username": "divyanair"
+  }
+]
