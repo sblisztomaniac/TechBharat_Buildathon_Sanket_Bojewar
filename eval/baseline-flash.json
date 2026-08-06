@@ -5,10 +5,10 @@
     "transcript": "eval/gold/transcript.txt",
     "labels": "eval/gold/labels.json",
     "model": "gemini-3.6-flash",
-    "cached": false,
+    "cached": true,
     "pass_count": 2,
-    "wall_clock_s": 52.73,
-    "measured_latency_s": 52.73,
+    "wall_clock_s": 0.0,
+    "measured_latency_s": 52.1,
     "transcript_turns": 114,
     "transcript_words": 1848,
     "gold_items": 20,
@@ -56,7 +56,7 @@
       "note": ""
     },
     "latency": {
-      "value": 52.72610937499849,
+      "value": 52.104,
       "numerator": null,
       "denominator": null,
       "target": 180.0,

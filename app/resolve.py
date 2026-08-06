@@ -81,13 +81,22 @@ class Roster:
 
         self._by_name: dict[str, Person] = {}
         self._by_alias: dict[str, Person] = {}
+        self._alias_counts: dict[str, int] = {}
         self._first_name_counts: dict[str, int] = {}
         self._by_first_name: dict[str, Person] = {}
 
         for person in self.people:
             self._by_name.setdefault(_norm(person.name), person)
-            for alias in person.aliases:
-                self._by_alias.setdefault(_norm(alias), person)
+
+        # Aliases get the same ambiguity guard as first names. Without it,
+        # two people sharing "PS" resolved to whichever was listed first and
+        # the other was silently unreachable — the same wrong-desk failure the
+        # first-name guard exists to prevent, one rule further down.
+        for person in self.people:
+            for alias in {_norm(a) for a in person.aliases if _norm(a)}:
+                if self._by_alias.get(alias) is not person:
+                    self._alias_counts[alias] = self._alias_counts.get(alias, 0) + 1
+                self._by_alias.setdefault(alias, person)
 
         # First-name index counts *people*, not spellings, so someone listed
         # with both "Priya" and "P" does not look like two Priyas.
@@ -111,7 +120,16 @@ class Roster:
 
     def resolve(self, owner_raw: str | None) -> OwnerResolution:
         """Map a spoken name onto a person. Never raises."""
-        raw = (owner_raw or "").strip()
+        if owner_raw is None:
+            raw = ""
+        elif isinstance(owner_raw, str):
+            raw = owner_raw.strip()
+        else:
+            # Pydantic types this str, but the docstring promises unconditionally
+            # and callers outside the validated pipeline exist. Refuse rather
+            # than coerce: str(["Priya"]) normalises to "priya" and would
+            # resolve a list to a real person, which is worse than not raising.
+            return OwnerResolution(raw=str(owner_raw), resolved=UNRESOLVED, rule="not-a-name")
         key = _norm(raw)
 
         if not key:
@@ -127,6 +145,8 @@ class Roster:
 
         person = self._by_alias.get(key)
         if person is not None:
+            if self._alias_counts.get(key, 0) > 1:
+                return OwnerResolution(raw=raw, resolved=UNRESOLVED, rule="ambiguous-alias")
             return self._hit(raw, person, "alias")
 
         # A generic label the model failed to attribute to anyone.
@@ -137,12 +157,22 @@ class Roster:
         if tokens:
             first = tokens[0]
             count = self._first_name_counts.get(first, 0)
-            if count == 1:
-                return self._hit(raw, self._by_first_name[first], "first-name")
             if count > 1:
                 # Two people answer to it, so it identifies nobody. Failing here
                 # is the point — a coin flip would put work on the wrong desk.
                 return OwnerResolution(raw=raw, resolved=UNRESOLVED, rule="ambiguous-first-name")
+            if count == 1:
+                candidate = self._by_first_name[first]
+                # The spoken form must not contradict the person it matched.
+                # Checking only tokens[0] resolved "Priya Nair" — someone not on
+                # the roster at all — to "Priya Sharma", silently assigning her
+                # a stranger's work. Every token said has to belong to that
+                # person's name; anything extra means this is someone else.
+                if set(tokens) <= set(_norm(candidate.name).split()):
+                    return self._hit(raw, candidate, "first-name")
+                return OwnerResolution(
+                    raw=raw, resolved=UNRESOLVED, rule="first-name-conflicts-with-surname"
+                )
 
         # "Priya S", "Ms Priya Sharma" — the spoken form is a subset of exactly
         # one roster name and matches nobody else.
@@ -170,16 +200,27 @@ class Roster:
     def from_people(cls, rows: Sequence[dict[str, Any]]) -> "Roster":
         people = []
         for row in rows:
-            name = str(row.get("name", "")).strip()
-            if not name:
+            if not isinstance(row, dict):
+                # A roster of bare strings, or a stray value. Skip rather than
+                # crash: §6 says the system degrades when the roster is bad.
+                continue
+            raw_name = row.get("name")
+            if raw_name is None:
+                continue  # str(None) is "None", a truthy phantom identity
+            name = str(raw_name).strip()
+            if not name or name.lower() in {"none", "null", "n/a", "-"}:
                 continue
             aliases = row.get("aliases") or []
             if isinstance(aliases, str):
                 aliases = [a.strip() for a in aliases.split("|") if a.strip()]
+            elif not isinstance(aliases, (list, tuple, set)):
+                aliases = []
             people.append(
                 Person(
                     name=name,
-                    aliases=tuple(str(a).strip() for a in aliases if str(a).strip()),
+                    aliases=tuple(
+                        str(a).strip() for a in aliases if a is not None and str(a).strip()
+                    ),
                     email=(row.get("email") or None),
                     github_username=(row.get("github_username") or None),
                 )
@@ -201,13 +242,22 @@ class Roster:
         path = Path(path)
         if not path.exists():
             return cls.empty()
-        text = path.read_text(encoding="utf-8")
-        if path.suffix.lower() == ".csv" or not text.lstrip().startswith(("[", "{")):
-            rows = list(csv.DictReader(io.StringIO(text)))
-        else:
-            data = json.loads(text)
-            rows = data.get("people", data) if isinstance(data, dict) else data
-        return cls.from_people(rows)
+
+        # The roster is a file a human uploads, so malformed input is expected
+        # rather than exceptional. §6 requires degrading to UNRESOLVED-for-all,
+        # which the UI then prompts to fix — never a stack trace mid-upload.
+        try:
+            text = path.read_text(encoding="utf-8")
+            if path.suffix.lower() == ".csv" or not text.lstrip().startswith(("[", "{")):
+                rows: Any = list(csv.DictReader(io.StringIO(text)))
+            else:
+                data = json.loads(text)
+                rows = data.get("people", data) if isinstance(data, dict) else data
+            if not isinstance(rows, (list, tuple)):
+                return cls.empty()
+            return cls.from_people(rows)
+        except (json.JSONDecodeError, csv.Error, OSError, UnicodeDecodeError, TypeError):
+            return cls.empty()
 
 
 # ---------------------------------------------------------------------------
@@ -328,6 +378,21 @@ _MONTH_RE = "(?:" + "|".join(sorted(MONTHS, key=len, reverse=True)) + ")"
 _COUNT_RE_G = r"(\d+|" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + ")"
 
 
+MAX_HORIZON_DAYS = 366 * 5
+"""Beyond five years is not a meeting deadline. Rules that would overflow
+``date`` — "in 99999 months" — return None instead of raising, and a date this
+far out is far more likely a parse error than a real commitment."""
+
+
+def _sane(candidate: date | None, anchor: date) -> date | None:
+    """Reject a resolved date that cannot be a real deadline."""
+    if candidate is None:
+        return None
+    if candidate < anchor:
+        return None
+    return candidate if (candidate - anchor).days <= MAX_HORIZON_DAYS else None
+
+
 def resolve_due_date(raw: str | None, meeting_date: date) -> DateResolution:
     """Turn a spoken deadline into a calendar date, anchored to the meeting.
 
@@ -343,15 +408,29 @@ def resolve_due_date(raw: str | None, meeting_date: date) -> DateResolution:
     """
     if raw is None:
         return DateResolution(raw, None, "no-deadline-stated")
+    if not isinstance(raw, str):
+        # Refuse rather than coerce: str({"due": "Friday"}) contains "Friday"
+        # and would resolve a dict to a confident date.
+        return DateResolution(str(raw), None, "not-a-date")
 
     text = _norm_date_text(raw)
     if not text:
         return DateResolution(raw, None, "empty")
 
     for rule in _RULES:
-        result = rule(text, meeting_date)
-        if result is not None:
-            return DateResolution(raw, result[0], result[1])
+        try:
+            result = rule(text, meeting_date)
+        except (ValueError, OverflowError):
+            # Arithmetic that ran off the end of the calendar — "in 7974 years".
+            # No rule is allowed to take the whole resolution down with it.
+            continue
+        if result is None:
+            continue
+        candidate = _sane(result[0], meeting_date)
+        if candidate is not None:
+            return DateResolution(raw, candidate, result[1])
+        # The rule matched but produced something impossible. Keep trying the
+        # remaining rules rather than returning a date nobody could meet.
 
     return DateResolution(raw, None, "unparsed")
 
@@ -429,6 +508,13 @@ def _rule_end_of_period(text: str, anchor: date):
             period = "week"
         elif re.search(r"\b(eom)\b", text):
             period = "month"
+        elif re.search(rf"\b{_WEEKDAY_RE}\b", text):
+            # "EOD Friday", "by end of day Wednesday", "Friday EOD" — the
+            # deadline is the named day, and "end of day" only says *when* on
+            # that day. Returning the anchor here would silently answer "today"
+            # for one of the commonest ways people state a deadline out loud,
+            # so defer and let the weekday rule handle it.
+            return None
         else:
             return anchor + timedelta(days=7 * ahead), "end-of-day"
 
@@ -466,6 +552,25 @@ def _rule_weekday(text: str, anchor: date):
         return None
     weekday = WEEKDAYS[match.group(2)]
     modifier = (match.group(1) or "").strip()
+
+    # "a week from Friday" and "the Friday after next" both name a weekday and
+    # then move it. Silently ignoring the qualifier produced a confident date a
+    # week or two early — worse than admitting the phrasing is unhandled.
+    # Counted from the coming occurrence of that weekday: "a week from Friday"
+    # is the Friday after the next one.
+    weeks_out, label = 0, ""
+    n_weeks = re.search(
+        rf"\b(?:({_COUNT_RE_G})\s+weeks?)\s+(?:from|after)\s+(?:this\s+|next\s+)?{_WEEKDAY_RE}\b",
+        text,
+    )
+    if n_weeks:
+        weeks_out, label = _count(n_weeks.group(1)), "week-from-weekday"
+    elif re.search(rf"\b{_WEEKDAY_RE}\s+after\s+next\b", text):
+        weeks_out, label = 2, "weekday-after-next"
+
+    if weeks_out:
+        base = _weekday_on_or_after(anchor, weekday, include_today=False)
+        return base + timedelta(weeks=weeks_out), label
     next_week = bool(re.search(rf"\b{_WEEKDAY_RE}\b\s+next week", text)) or modifier in (
         "next",
         "following",
@@ -502,6 +607,18 @@ def _rule_next_period(text: str, anchor: date):
     match = re.search(r"\b(this|next)\s+(week|month|quarter|year)\b", text)
     if not match:
         return None
+
+    # "early next week", "mid next month", "beginning of next month" name a
+    # part of the period, not the whole of it. This rule answers with the
+    # period's *end*, so applying it to those would be confidently a fortnight
+    # late. Refuse and let it fall through to `unparsed`, which shows as
+    # "no date" and asks the human — the honest outcome for a phrase we do not
+    # actually model.
+    if re.search(
+        r"\b(early|earlier|beginning|start|middle|mid|first half|second half)\b", text
+    ):
+        return None
+
     ahead = 1 if match.group(1) == "next" else 0
     period = match.group(2)
     if period == "week":
@@ -525,7 +642,11 @@ def _rule_day_of_month(text: str, anchor: date):
         day = int(match.group(1))
     else:
         words = "|".join(sorted(_ORDINAL_WORDS, key=len, reverse=True))
-        match = re.search(rf"\bthe\s+({words})\b", text)
+        # Not followed by a period word: "the first half of next quarter" and
+        # "the second week" name a portion of a period, not the 1st or the 2nd.
+        match = re.search(
+            rf"\bthe\s+({words})\b(?!\s+(?:half|quarter|week|month|year|part))", text
+        )
         if not match:
             return None
         day = _ORDINAL_WORDS[match.group(1)]
