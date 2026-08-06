@@ -1,0 +1,131 @@
+Meeting Title: Ethiopia hackathon and workshop — planning, sponsors, and platform setup
+Date: Aug 5
+Meeting participants: Bojewarsanket
+
+Transcript:
+Me: Yeah. I have started it. 
+Them: Ok, perfecto. Ok. 
+Me: I can do the transcription. 
+Them: Yes. Perfect. Good. 
+Me: Okay. So even has no clue about where we are at. 
+Them: Yes. 
+Me: Not not the date as well. Right? 
+Them: Yes. 
+Me: Nothing has been confirmed till now. So I think what I see with respect to the process we are following for hackathon, 
+Them: Mhmm. 
+Me: is we have this 12 phases which मुख has formulated. So do you also have a document or whatever we see in the partners portal as 12 phases, that's what we follow? 
+Them: Okay. 
+Me: Or there's a document as well. Right? SOP for hackathon. 
+Them: Yeah. There is one somewhere. 
+Me: Okay. We'll we'll search that, and then maybe we can forward that And I can coordinate with to get the checks for each of the phases. To start with? 
+Them: Nou goed. So from my understanding, Muk and I will be in Ethiopia between the twenty sixth August and the September 5. Will be last week of this month. Until the end of the first week of next month. And I don't know when we want to do the hackathon, to be completely honest. I don't have I I have not been given a date from Mook. And from what I know is that Jochen has a broad idea that such an event might or but he has absolutely no details. So yeah, I would I would assume that, like, 70% of it is still in Muxhead. And yeah, we have to just facilitate it. We don't even have like, I don't even have I don't this might be important for Senavi, when do you have any broad idea when the workshop's gonna be happening? Or can be happening You mean the pilot. Right? The Yeah. So it depends on, you know, how fast the the product will be fully ready. Let's assume the product is ready Okay. If it's Just like just brainstorming right now. Right? Yeah. Let's because I have Yeah. After this week and the next two weeks. So I want to say that I have enough time to make it done My bottleneck is the Ethereum transaction than the NFT generation, but that I have to do with Jochen. Let's assume I manage to finalize the project. Okay. Otherwise, we are not able to, like, any plan anything. Right? Like, we just have to assume that I can pull through. So So Under that aspect, do we have, like, some sort of timetable from Yes. We can start, I mean, the workshop within two weeks. Once the product is ready. I mean, within two weeks, we can start. You know? If the Yes. Product is, I mean, ready, the the moment the the product is ready, we can start the workshop within two weeks. Of course, you know, I need to approach them and know them, you know, their schedule. But from my assumption, I think within two weeks, they can start. The workshop. It can be also early than two weeks It can be also, I mean, but it cannot go beyond two weeks. But I will let you know with the exact once, you know, I'm waiting for the product and, you know, I didn't communicate with the operators yet because I have to make sure that, you know, the system works well. And then, you know, then I can come up with the exact schedule. But And you will take two weeks. Yes. Can you ask them to be ready to have the workshops between the twenty fifth and the fifth. So the August 25 and the September 5. Because that is the only time where Mok and I are actually in Ethiopia. Okay. For the pilot. And that is essentially those I don't know, like, ten days What is it? Six. Yeah. Twelve, thirteen days that we are down there in Ethiopia. So you want to observe the ongoing workshop, right? I mean, So, like, I guess that's the idea. Jochen will be there. More will be there, and I they just said, I I I will just come with them. So Mhmm. I will just be part of it. And now that you now that Mook is in in holidays, it's just it's just me me and that have to just do all of the stuff and with you, Sanavi. Yeah. So that's why I'm saying, like, the date now is set. I got an email from Mook yesterday that I have to fast forward to Sequo. I have to edit it a little bit, but these are the it's the twenty fifth until the fifth. Okay. In those in those thirteen days, twelve days, we are gonna be in Ethiopia. And in those one and a half weeks, ish Yeah. Workshops should happen. The workshops and the hackathon. Yes. So I will start to communicate with the companies now. I mean, this week. So I'll start Yeah. Because know the our objective. We know the information. We know we know how to communicate with them. And also, of course, we we have to be careful not to, you know, promise, you know, necessary things. So we we should manage also their expectation. So I'll try to communicate them this week, even maybe Mhmm. Tomorrow or the day after tomorrow. You can you can talk with Jochen about this as well to some regards because practically speaking, it would be like we want them to use the platform. Right? Yeah. To facilitate everything through the platform. Fair enough. The essence is they have to do a workshop and SICPA is gonna pay them to do it. Yes. Yes. And I think this by itself can be done without the platform. Right? Like, at some point, they will have to go through the platform and fill out everything and file everything and then have the evidence then even after the works happens. Right? And use it, but I think the initial the initial discussion or the initial initial work can be done even without the platform. It's like, we need a workshop. Sequo is gonna pay for the workshop. Yeah. But it would be interesting if we can also, I mean, test, you know, the product with this workshop Yes. The like that. Operators Yeah. Yeah. The the operators, I mean, should register, I mean, through the platform. You know? So because before we go to the large scale, like, with 20 companies, it's better to test it in with this pre pilot company. So I suggest to Let me touch what that is exactly what the week is for. Like, the '25 and the fifth, this is exactly time time frame from it. Yeah. So I suggest to use the platform. I mean, so that, you know, if there is also any issue something, you know, we can also refine it. Yeah. But because you said they need, like, two weeks for the preparation, and you want to engage them, right like, right now, the platform doesn't work that well, my Yep. But, you know, I can inform them. Exactly. Ahead of Yeah. Yeah. Yes. So they can be ready, and then once the product is fully operational or functional, then I will attend them to register know, just to use the platform. Yes. But I can communicate them ahead of time just to also understand their interest to they are also interested. You know? Yes. That's okay. Perfect. That's all from my side. 
+Me: I have I have questions. 
+Them: Mhmm. 
+Me: Like, you guys have booked your flights, right, for for August 26. 
+Them: Ah, jetzt hab ich 
+Me: Lucas and Mook. 
+Them: Ah, it's not booked yet. That's the email that I have to send out to today 
+Me: Okay. 
+Them: Sequo because Sequo is apparently sponsoring or paying it. Like, it's it's 
+Me: Okay. 
+Them: I don't know, company company cost stuff. But, 
+Me: But you're working on it. You're working on it. Right? 
+Them: Oh, yeah. The draft's already done. I just have to send out the email and make it 
+Me: Okay. 
+Them: a little appropriate because there's half English, half German in there. 
+Me: And okay. And the next thing is like, the participants of this workshop and hackathon are going to be a different or they're going to be same people on different dates. So what do you think? Have any idea with respect to this? 
+Them: No idea. 
+Me: Okay. So and with respect to sponsors, finding these sponsors for this hackathon, Do we do it? On our side or can help us like, had some ideas, like, they are did did he discuss with you with regards to sponsorship anything? 
+Them: I have no idea. Told me that you are in charge and that you know stuff. It's like 
+Me: Though I'd like 
+Them: alright. I mean, the sponsorship is 
+Me: yeah. Yeah. 
+Them: is for what? I mean. 
+Me: Like, for the hackathon, for conducting hackathon, you might need a venue and the food for the hackathon will be a two day event. So the money which will be needed to run that hackathon So I was asking Lucas if he is aware about who is going to sponsor that money. Is it SECUA or do we have to reach out to some other companies? That is not clear. Maybe Mook had some idea that he wanted to reach out to some companies. He had he was mentioning it very briefly, but I'm not sure about it. But we'll have to check. 
+Them: So 
+Me: Okay. So 
+Them: So will it be a kind of 
+Me: Zirab 
+Them: training, I mean, two days? It's not a training as such. It's an event where you have let's say, participants that understand coding and that know how to program stuff. Even with AI, ideally with AI. And then there is one company or a couple of companies that want to have a solution. And in those two days, these people compete to find a solution or program a solution. What are the people like Anybody. Companies. Individuals, students, in like, people without affiliations, like, anyone that can or want to participate is allowed to. There's no there's no age limit. There's no gender limit. There's no company or solo limited. Just doesn't matter. Anyone who wants to go have a have a go at it is allowed to have a go at it. So the mean objective of the session is what? I mean, ultimately, what do you want to achieve? Usually, what we have how we have it done in Europe is there's a sponsor, and the sponsor wants a solution. Let's say there's a company, and they want to have a website solution or a data aggregator or on a bank that wants to have a software to facilitate young people to invest. Any company has an issue with. They come with this issue to the event, and then they propose the issue and then the participants try to find a solution for this in two days of two days of time. Okay. 
+Me: I 
+Them: It is 
+Me: I'll also send you the website for Hackesh in the chat, 
+Them: Yeah. 
+Me: so that you can have more contact. 
+Them: Yes. Yes, please. 
+Me: Yes. 
+Them: Yes, please. 
+Me: And, Lucas, if you are in you are in touch with MOOC, Then If If You Could Ask Him Regarding The Potential Sponsors, Ethiopia if he has anything in mind or do I have to reach out to anybody in particular, then can you let me know if it is possible? 
+Them: I will I will just 
+Me: If some 
+Them: yeah, I will just reach out to Jochen. Mook is not available for the next two weeks. Like, he landed in my Yorker this morning as far as I know, and now he has at least one at least one. But, like, planned is two weeks where he just is not on his phone. So 
+Me: Understood. 
+Them: yeah, it's a little bit tight. 
+Me: So maybe and have discussed something with respect to hackathon. 
+Them: We have not maybe maybe Muck and Jochen has, but 
+Me: Maybe might have yeah. 
+Them: I asked I asked Jochen yesterday, and he said, like, yeah, Muck, mentioned briefly something. But, like, 
+Me: Okay. 
+Them: yeah. 
+Me: So What we'll do is, Zenavi, you go through the website so that you understand what this hackation is and what the hackathons are. Basically, this is a two day event. And whatever you'll require for this two day event, I can let you know from my side. And then you can figure out, like, if you can find out the venue or if you can help us know, connect with the right people who can provide the venue and something else which is needed, then we'll keep on communicating it via the mail or I can also give you my number for that. In case it is needed. Okay? 
+Them: I I think for the venue, I think we can also use JZ venue. We have a room in the ground stair, which can accommodate around maybe thirty and thirty zero people. I mean, if it's enough, or we can have we can also maybe hire or we we can make it in hotels, like in a kind of workshop, but we need to discuss with Johan. If can cover this cost. 
+Me: Okay. Okay. Then what I'll do is I'll briefly write you an email wherein which 
+Them: Yes. 
+Me: whatever what what what things will require for this thing to get done. And maybe what we have to make sure is that your workshops and the hackathon dates are not you know, coinciding. That is what we need to make sure. Workshops date are also not yet planned. Right? So you'll be planning those. Right? In next two weeks. Right? Okay. Then then we have to make sure that these dates are not coinciding. And, okay, I think the main intention was to touch base with you so that you know who I am and I know you. So basically, just a brief, I'm working with Lucas and 
+Them: Yeah. 
+Me: to develop the partner portal which is not yet launched, but it is for conducting hackathons only. 
+Them: Yeah. 
+Me: So briefly that. 
+Them: Na. 
+Me: And and you are working with Right? 
+Them: Yes. Yes. Yes. I'm working with 
+Me: Right? 
+Them: for the last six years in the funds. 
+Me: Okay. 
+Them: Project. I'm now also the project coordinator for the SME support scheme. So yeah. I mean, this is also under our SME support program. So, yeah, I'm with and also I will be project manager from Ethiopia to run, you know, the operation of this pilot's program. Especially closely working with operator identification and also monitoring, you know, the the workshop, you know, assisting the company in collect you know, the evidence. So I'll I'll be, you know, working as project coordination on the ground. 
+Me: You are based in package. 
+Them: I mean, even 
+Me: Right? You are right. 
+Them: yes. Yes. Yes. Andres 
+Me: Oh, okay. Fine then. I'll I'll be in touch with you on the email then. 
+Them: Ok. 
+Me: From your on. 
+Them: And then you, you'll also share us the document, the SOPs, which, you know, which 
+Me: Yes. 
+Them: which will help us to understand, you know, the concept well. 
+Me: Yes. 
+Them: About hackathon. 
+Me: Yes. 
+Them: Yeah. So and I think there is also one request from Johan, Lucas think you are also aware of that. You know, We should tell, you know, the AI you know, or we should be assisted by AI to measure, you know, the impact of our the impact of the support, especially in our when the operators, you know, I mean, gets support for the workshop. We need to also measure the the impact So we need to measure the direct and also the indirect impact of, you know, the trainings or any you know, supports. So the AI should calculate, you know, the impact against also the cost of investment. I mean, so should be some kind of algorithm you know, which we should tell to AI, you know, to automatically calculate, you know, the impact. So maybe I will come up with the mapping of you know, how to measure the impact, and then we should train, I think, the AI you know, how to do it. So I'm not the coding expert. But I can give you, like, you know, how to streamline or, you know, how to map, you know, the Yes. If you can give me, like, a handoff or, a list Yes. What the what the measure points are Yeah. Essentially. I can build something around it. Yes. Okay. That's that's from my side. That's from my side. There's also nothing else to do. Like, you guys have to exchange in in regards of the events in the venue? I just have to go heads down and build the platform. 
+Me: Yes. And if I have any doubts, like because I have not been 
+Them: And Yeah. 
+Me: this hack advance. If I have any questions, I'll send it out to Lucas on the chat, and then 
+Them: Yes. Yes. 
+Me: send me through it. Yeah. 
+Them: But do we do we have a tentative 
+Me: Okay then. 
+Them: schedule, I mean, for this today's event? For the hackathon, We don't have any schedule as as of now. I would assume it is like, it has to be somewhere between the twenty fifth and the fifth. Can probably also be on the weekends. That depends on how the events and the workshops all fit together. Then will it be there, like, an open call? I mean, how do we get, you know, I mean, how do we get, you know, like, the participants? Yeah. So that's the thing. Like, there has to be some sort of marketing being done Yeah. But I would like, I would just say open call. Also, there's no entry fee or anything. Like, people can just join. The way we did it in Europe is just there's we collect a company that wants a solution. The company pays us to be the sponsor of the event. And with the sponsor money, we then have the room covered, I like the venue covered, the food covered, everything else we just do. Mhmm. In this case, it would be me and Mook. That just do hold the event. And we have a procedure. We have slides. We then ideally have a company that wants to have a solution And then again, like, finding the sponsor money is more difficult than finding, a sponsor that wants to have a programmable solution. Right? Like, surely, there's companies that have, like I know. Some back end stuff, they want to have it automated. Or there's a software that they would like to have adjusted, or they have a website and the website needs, like, find a solution for for like, an attention solution. Like, Sanket, you you are you have access to the hackathon events. Right? The repositories and solutions? 
+Me: I only I only have access to the last one, not everything, but the last hackathon get access you had given me. 
+Them: K. I will give you 
+Me: But I guess I should have if maybe I might have access to the entire org, but what I remember is I have access to the repository should were generated in the last hackathon. 
+Them: Okay. Well, yeah, that's fine. That gives you, like, a rough idea of what the what the is about. And you want to know we just exchange 
+Me: Yes. 
+Them: about the event, I would say. If there's any questions, just reach out to me. 
+Me: Yeah. 
+Them: I know the more hands on stuff because I attended two of the events. I only attended two of the events. The first one, I was a participant. Second one, I was part of the organization. So now in in this in in the intended event, so Lucas and I mean, Lucas and Markus you will lead it. Right? We Yes. We don't need, I mean, other expert. Right? No. No. So so sponsorship that you are looking for is basically for the room and also for the, like, I mean, foods and and Essentially. Yes. Essentially, the proposes a problem. And the event solves the problem. Mhmm. 
+Me: I'll send you some document with respect to this, so that you get an idea 
+Them: That's that's Okay. 
+Me: We have some document 
+Them: Okay. 
+Me: which we send out to other partners. I'll send it to you. 
+Them: Okay. Sure. Sure. Thank you. 
+Me: Okay. 
+Them: Perfect. 
+Me: Guys, I have I have a call to attend now. So I have to leave 
+Them: Yeah. Fine. Let's let's we have the thirty two hour thirty two minutes. That's that's a that's a good meeting, I would say. Yeah. 
+Me: Yes. 
+Them: Yeah. Okay. Thanks so much. Have a good day, everyone. 
+Me: Yes. Fanta milk. 
+Them: Perfect. Yes. Sanket sent me the transcript. 
+Me: That's it. Yes. 
+Them: Perfect. 

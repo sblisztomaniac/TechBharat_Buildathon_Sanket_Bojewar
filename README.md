@@ -45,9 +45,13 @@ create issues for real.
 > for new keys — *"no longer available to new users"* — so the default is
 > `gemini-3.6-flash`, the current free Flash. Set `GEMINI_MODEL` in `.env` to
 > override. The provider seam is unchanged; this is a model id, not an
-> architecture change. Pro models return 429 on this key's free tier, so §3's
-> Flash-vs-Pro comparison needs quota that does not exist yet — that is a
-> Phase 5 problem, flagged early.
+> architecture change.
+
+> **The Flash-vs-Pro comparison in `spec.md` §3 was not run, and won't be.** Pro
+> returns HTTP 429 on this key's free tier from the first call, so there is no
+> quota for even one scored evaluation. Flash clears every accuracy target with
+> margin, which makes the comparison a nice-to-have rather than a decision input.
+> Recorded here as a gap rather than quietly dropped from the spec.
 
 ## Commands
 
@@ -90,6 +94,34 @@ transcript (.txt / .vtt / .srt)
         ▼
   github.py ──── recap issue + child issues, or a dry-run preview
 ```
+
+## See it work
+
+Recorded against the live app with Claude in Chrome. Full-size files in
+[`docs/gifs/`](./docs/gifs/).
+
+**The happy path** — upload, watch the elapsed counter, review the record,
+approve.
+
+![Upload through to approval](./docs/gifs/happy-path.gif)
+
+**Editing an owner** — the off-roster name resolves to `UNRESOLVED`, its Approve
+control is disabled, and picking a real owner releases it. Every other item on
+the page stays approvable throughout.
+
+![Editing an unresolved owner](./docs/gifs/edit-owner.gif)
+
+**Rejecting a weak item** — it greys out rather than disappearing, and keeps an
+`[Undo]`, so a mis-click during a live demo isn't fatal.
+
+![Rejecting an item](./docs/gifs/reject-item.gif)
+
+**Re-running the same file** — the banner says it's already processed, no
+extraction runs, and nothing duplicates.
+
+![Re-run showing no duplicates](./docs/gifs/rerun-no-duplicates.gif)
+
+---
 
 ### Four decisions worth calling out
 
@@ -249,32 +281,45 @@ The §13 clause carried over from Phase 2 is now closed: the runtime checks on
 `create_issue` exist and are tested three ways, and the placeholder test that
 stood in for them is gone.
 
-**One claim this README does not make.** Every number and behaviour above was
-measured with `DRY_RUN=true`. The live creation path is exercised against a
-fake remote in `tests/test_github_integration.py` — recap-then-child-then-recap
-ordering, adoption of an issue that already exists at the remote, and a batch
-continuing past one failure — but no issue has been created in a real
-repository yet. That is one `.env` flip away and is deliberately left to the
-repository's owner.
+## It has been run for real
 
-### Going live: the one check worth doing first
+Most of this README's numbers were measured with `DRY_RUN=true`. The side
+effect was not. On 6 Aug the flag was flipped against a sandbox repo and the
+loop was driven end to end: **[four live issues](https://github.com/sblisztomaniac/meeting-assistant-sandbox/issues)**
+— one recap plus three children — created from `demo/transcript.txt` after
+rejecting the weakest item and editing one owner. Re-uploading the identical
+file afterwards produced zero new rows and zero new issues. Full transcript of
+that run, with both issue-list captures, is in
+[`docs/real-run-evidence.md`](./docs/real-run-evidence.md).
+
+**Going live immediately paid for itself.** Crash-safe adoption — `spec.md`
+§10's guard against creating a duplicate when the process dies between GitHub
+accepting an issue and SQLite recording its URL — was **silently a no-op.**
+`_find_by_marker` searched with `repo:{repo} in:body "{marker}"`, and GitHub's
+search API now rejects any query lacking an explicit `is:issue` qualifier. Every
+search returned HTTP 422; the `except GitHubError` branch treats a failed search
+as "proceed and create", which is right for a rare outage and catastrophic when
+it fires every time. The fake remote in `tests/test_github_integration.py`
+matches on path and never validated query syntax, so all 277 tests stayed green
+while the layer did nothing.
+
+Fixed by adding `is:issue`, then re-verified with the crash simulation itself:
+
+```sql
+-- after issue #2 existed for item 5, simulate losing the URL
+UPDATE action_items SET status='pending', github_issue_url=NULL WHERE id=5;
+```
+
+Re-approving through the UI reported *"Existing issue adopted"* and the repo
+stayed at four issues. Before the fix the same simulation would have created a
+fifth — a duplicate neither local idempotency layer could catch, because both
+only know about their own database.
+
+This is the argument for the phase existing at all. A test double cannot settle
+what a real API does, and the only defect that could have cost the
+duplicate-suppression metric was invisible to a green suite.
+
+### Reproducing it
 
 Set `DRY_RUN=false`, `GITHUB_TOKEN` (fine-grained PAT, Issues read & write) and
 `GITHUB_REPO` to a **sandbox** repo, then approve one item.
-
-Then verify crash-safe adoption, because it is the only behaviour whose
-real-world semantics a fake remote cannot settle. `create_issue()` finds an
-already-created issue by searching the repo for its hidden fingerprint marker,
-and GitHub's issue search is a *lagging, tokenizing* full-text index — not the
-substring match the test double implements. A search that comes back empty
-degrades to "create it", which is the one path that could produce a duplicate.
-
-```sql
--- after one issue is created, simulate the crash that loses the URL
-UPDATE action_items SET status='pending', github_issue_url=NULL WHERE id=<id>;
-```
-
-Approve it again. It should report *"Existing issue adopted"* and create
-nothing. If a second issue appears instead, the search did not find the marker
-— and the reason is already recorded, in the `warning` field of that item's
-`issue_created` payload on the audit page.

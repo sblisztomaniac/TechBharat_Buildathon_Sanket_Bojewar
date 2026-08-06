@@ -8,7 +8,7 @@
 
 ## 1. Process → approve → real issues appear
 
-Uploaded `demo/transcript.txt` + `demo/roster.json` (17 items extracted, cached from the Phase 4 verify run — 0.0s). Rejected the weakest item, edited one owner, then approved four items individually (not the whole batch, to leave "approve the rest" for later) via **Create the issue**.
+Uploaded `demo/transcript.txt` + `demo/roster.json` (17 items extracted, cached from the Phase 4 verify run — 0.0s). Rejected the weakest item, edited one owner, then approved three items individually (not the whole batch, to leave "approve the rest" for later) via **Create the issue**. Those three produced issues #2–#4; #1 is the recap, which the run generates rather than the reviewer approving.
 
 **Issue list — first capture, right after approval:**
 
