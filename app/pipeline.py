@@ -21,6 +21,7 @@ import sys
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
+from typing import Callable
 
 from app import extract as extract_mod
 from app import ingest, store
@@ -53,6 +54,8 @@ def run(
     actor: str = "system",
     model: str | None = None,
     sweep: bool = True,
+    run_id: str | None = None,
+    progress: Callable[[str], None] | None = None,
 ) -> RunResult:
     """Process one transcript into the database.
 
@@ -63,6 +66,8 @@ def run(
     meeting key is caught by layer 2, in ``upsert_items``.
     """
     transcript_path = Path(transcript_path)
+    _report = progress or (lambda _stage: None)
+    _report("ingesting")
     transcript = ingest.load_transcript(transcript_path)
 
     if meeting_date is None:
@@ -83,6 +88,8 @@ def run(
             actor=actor,
             model=model,
             sweep=sweep,
+            run_id=run_id,
+            report=_report,
         )
     finally:
         # An extraction failure or a lost fingerprint race must not leak the
@@ -101,8 +108,13 @@ def _run_within(
     actor: str,
     model: str | None,
     sweep: bool,
+    run_id: str | None = None,
+    report: Callable[[str], None] = lambda _stage: None,
 ) -> RunResult:
-    run_id = store.new_run_id()
+    # Accepted from the caller so the web layer's `runs` row and every audit row
+    # this upload writes share one id — spec.md §11's "everything that happened
+    # in that run" is a single query only if nobody mints a second one.
+    run_id = run_id or store.new_run_id()
 
     meeting = store.upsert_meeting(
         conn,
@@ -134,8 +146,13 @@ def _run_within(
         trace_model = model or "(stored)"
         elapsed, cached, skipped = 0.0, True, True
     else:
+        report("extracting")
         trace = extract_mod.extract_with_trace(
-            transcript.as_prompt_text(), meeting_date, model=model, sweep=sweep
+            transcript.as_prompt_text(),
+            meeting_date,
+            model=model,
+            sweep=sweep,
+            on_stage=report,
         )
         record = trace.record
         trace_model, elapsed, cached, skipped = trace.model, trace.elapsed_s, trace.cached, False
@@ -144,8 +161,10 @@ def _run_within(
     # spec.md §5: owners and dates resolve after extraction, before storage.
     # Always re-run, even on a stored record — resolution is free, and a
     # corrected roster or meeting date must take effect without a new API call.
+    report("resolving")
     record = resolve_record(record, roster, meeting_date)
 
+    report("storing")
     stats = store.upsert_items(
         conn, meeting_id=meeting.id, mkey=meeting.meeting_key, items=record.action_items
     )

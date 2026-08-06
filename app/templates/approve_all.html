@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Approve all remaining{% endblock %}
+
+{% block content %}
+<h1>Approve {{ remaining|length }} item{{ '' if remaining|length == 1 else 's' }}?</h1>
+
+{% if settings.dry_run %}
+  <p class="flash ok">DRY_RUN is on: each one is approved and audited, and the payload
+    is recorded, but no issue is created.</p>
+{% else %}
+  <p class="flash warn">This creates {{ remaining|length }} real issue{{ '' if remaining|length == 1 else 's' }}
+    in {{ settings.repo or 'the configured repo' }}, plus the recap issue if it does not exist yet.</p>
+{% endif %}
+
+{% if remaining %}
+  <ul class="plain">
+    {% for row in remaining %}
+      <li><b>{{ row.title }}</b> · {{ row.owner_resolved }} · {{ row.due_date or 'no date' }}
+        · conf {{ '%.2f'|format(row.confidence) }}
+        {% if row.status == 'failed' %}<span class="badge low">retry after failure</span>{% endif %}
+        {% if row.status == 'approved' %}<span class="badge low">approved, not yet created</span>{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="subtle">Nothing is eligible.</p>
+{% endif %}
+
+{% if skipped %}
+  <h2>Skipped</h2>
+  <p class="hint">Unresolved owners, rejections and items already created are never
+    swept up by this button.</p>
+  <ul class="plain subtle">
+    {% for row in skipped %}
+      <li>{{ row.title }} — {{ row.status }}{% if row.owner_resolved == UNRESOLVED %} · UNRESOLVED owner{% endif %}</li>
+    {% endfor %}
+  </ul>
+{% endif %}
+
+<form method="post" action="/meeting/{{ meeting.id }}/approve-all" class="actions">
+  <a class="button ghost" href="/meeting/{{ meeting.id }}">Cancel</a>
+  <button type="submit" class="primary" {% if not remaining %}disabled{% endif %}>
+    Approve {{ remaining|length }}</button>
+</form>
+{% endblock %}

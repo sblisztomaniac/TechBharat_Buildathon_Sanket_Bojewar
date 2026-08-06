@@ -9,9 +9,11 @@ TechBharat Buildathon Cohort #2 · Use Case B · Sanket Bojewar
 - [`brief.md`](./brief.md) — the graded requirements. Frozen.
 - [`spec.md`](./spec.md) — every build decision, and why.
 
-> **Build status: Phase 2 of 6 complete.** Ingest, extraction, resolution and
-> persistence work, and all five scored metrics pass on the gold set. There is
-> no UI and no GitHub integration yet — those are Phase 3.
+> **Build status: Phase 3 of 6 complete.** The loop closes: upload a
+> transcript, review the extracted commitments on a server-rendered screen,
+> edit or reject them, approve — and the approved ones become GitHub issues.
+> All five extraction metrics pass on the gold set. Visual polish and the demo
+> assets are Phase 4.
 
 ---
 
@@ -27,8 +29,12 @@ pip install -r requirements.txt
 cp .env.example .env      # add GEMINI_API_KEY — free from https://aistudio.google.com/apikey
 ```
 
-`GITHUB_TOKEN` stays empty until Phase 3. With `DRY_RUN=true` the whole flow
-runs without one.
+`GITHUB_TOKEN` can stay empty. With `DRY_RUN=true` — the default, and the
+default in the wrong direction on purpose — the whole flow runs end to end
+without one: items are approved, audit rows are written, and the review screen
+shows the exact issue that *would* be posted, marked as simulated. Set
+`DRY_RUN=false` plus `GITHUB_TOKEN` and `GITHUB_REPO` (a **sandbox** repo) to
+create issues for real.
 
 > **Model note.** `spec.md` §3 names Gemini 2.5 Flash. The API now rejects it
 > for new keys — *"no longer available to new users"* — so the default is
@@ -41,11 +47,11 @@ runs without one.
 ## Commands
 
 ```bash
+python -m app                               # the web app on http://127.0.0.1:8000
 python eval/score.py                        # score extraction against the gold set
 python eval/sweep_check.py                  # prove pass 2 recovers what pass 1 missed
-python -m app.pipeline <transcript.txt>     # ingest → extract → resolve → store
-pytest                                      # unit tests
-python -m app                               # the web app (Phase 3 — not built yet)
+python -m app.pipeline <transcript.txt>     # ingest → extract → resolve → store, no UI
+pytest                                      # 276 unit and end-to-end tests
 ```
 
 ---
@@ -71,16 +77,16 @@ transcript (.txt / .vtt / .srt)
   store.py ───── upsert by fingerprint; rejected items stay rejected
         │
         ▼
-  review UI ──── weakest items first · edit · reject · approve  [Phase 3]
+  review UI ──── weakest items first · edit · reject · approve
         │
         ▼
   THE GATE ───── ApprovedItem, constructed only after an audit row exists
         │
         ▼
-  github.py ──── recap issue + child issues, or a dry-run preview [Phase 3]
+  github.py ──── recap issue + child issues, or a dry-run preview
 ```
 
-### Three decisions worth calling out
+### Four decisions worth calling out
 
 **The eval harness was built before the features it grades.** Three of the seven
 scored metrics are a tuning loop that only converges if there is something
@@ -97,6 +103,23 @@ are recorded here.
 transcript re-uploaded does not duplicate the whole set; and on `owner_raw`
 rather than `owner_resolved`, so a human editing an owner during review does not
 cause a duplicate on the next run. Both were bugs in the spec's first draft.
+
+**The approval gate is enforced against the database, not the UI.**
+`github.create_issue()` accepts only an `ApprovedItem`, a frozen dataclass
+carrying the `audit_id` of the row recording its approval — and before doing
+anything it asks SQLite whether that row exists, whether its action really is
+`approved`, and whether the payload belongs to the item that row approved. That
+last check reads the item's fingerprint back out of the database and looks for
+its hidden marker in the body, rather than trusting an `item_id` the caller
+supplied, so a payload swapped after approval is caught too. Python cannot make
+a constructor private; what it can do is make the forgery useless, because
+`audit_log` is append-only and nobody can fabricate an approval in it.
+
+The check runs **before** the dry-run branch, deliberately. Everything here is
+built and demonstrated with `DRY_RUN=true`; a gate that sat after that branch
+would be absent in exactly the mode nobody exercises, and every test would still
+pass. `tests/test_approval_gate.py` forges an `ApprovedItem` three ways *in dry
+run* and asserts each is refused with no HTTP call attempted.
 
 ---
 
@@ -115,7 +138,7 @@ Targets are from `brief.md` §B.3. Measured against the gold set with
 | Owner accuracy | ≥ 0.85 | **1.00** (19/19) | PASS |
 | Date resolution | ≥ 0.90 | **1.00** (15/15) | PASS |
 | End-to-end latency | < 180s | **52.7s** | PASS |
-| Unapproved actions | 0 | *n/a* | no side effects exist yet — Phase 3 |
+| Unapproved actions | 0 | **0** | PASS — see below |
 | Duplicate suppression | no duplicates | **0 new rows on re-run** | PASS |
 
 Reproduce with `python eval/score.py`. The first run costs one API call and
@@ -209,13 +232,44 @@ thin adapter so the real labels drop in without touching anything else; see
 | 0 | Setup — skeleton, models, `.env.example` | ✅ |
 | 1 | Foundation — eval harness, ingest, extract, store | ✅ |
 | 2 | Accuracy — `resolve.py`, prompt tuning, the §13 test suite | ✅ |
-| 3 | Close the loop — review screen, approval gate, GitHub | — |
+| 3 | Close the loop — review screen, approval gate, GitHub | ✅ |
 | 4 | Evidence — GIFs, design pass, measured latency | — |
 | 5 | Deliverables — README, demo video, Drive folder | — |
 | 6 | Buffer — audio, then code-switched speech | — |
 
-Phase 2 ships no UI and no GitHub integration. That is the phase boundary, not
-an omission. One §13 clause is genuinely deferred rather than done: the runtime
-checks on `create_issue` cannot be written until `github.py` exists in Phase 3.
-`tests/test_approval_gate.py` holds the import-boundary half of that test now —
-passing vacuously, as a tripwire laid before the thing it guards.
+Phase 3 ships no visual polish. That is the phase boundary, not an omission —
+the design pass runs over a screen whose flow already works, in Phase 4.
+
+The §13 clause carried over from Phase 2 is now closed: the runtime checks on
+`create_issue` exist and are tested three ways, and the placeholder test that
+stood in for them is gone.
+
+**One claim this README does not make.** Every number and behaviour above was
+measured with `DRY_RUN=true`. The live creation path is exercised against a
+fake remote in `tests/test_github_integration.py` — recap-then-child-then-recap
+ordering, adoption of an issue that already exists at the remote, and a batch
+continuing past one failure — but no issue has been created in a real
+repository yet. That is one `.env` flip away and is deliberately left to the
+repository's owner.
+
+### Going live: the one check worth doing first
+
+Set `DRY_RUN=false`, `GITHUB_TOKEN` (fine-grained PAT, Issues read & write) and
+`GITHUB_REPO` to a **sandbox** repo, then approve one item.
+
+Then verify crash-safe adoption, because it is the only behaviour whose
+real-world semantics a fake remote cannot settle. `create_issue()` finds an
+already-created issue by searching the repo for its hidden fingerprint marker,
+and GitHub's issue search is a *lagging, tokenizing* full-text index — not the
+substring match the test double implements. A search that comes back empty
+degrades to "create it", which is the one path that could produce a duplicate.
+
+```sql
+-- after one issue is created, simulate the crash that loses the URL
+UPDATE action_items SET status='pending', github_issue_url=NULL WHERE id=<id>;
+```
+
+Approve it again. It should report *"Existing issue adopted"* and create
+nothing. If a second issue appears instead, the search did not find the marker
+— and the reason is already recorded, in the `warning` field of that item's
+`issue_created` payload on the audit page.

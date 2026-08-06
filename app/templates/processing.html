@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Processing…{% endblock %}
+
+{% block content %}
+<h1>{{ meeting.title }}</h1>
+
+<div class="card processing">
+  <p class="stage" id="stage">ingesting</p>
+  <p class="elapsed"><span id="elapsed">0.0</span>s elapsed
+     <span class="hint">· target is under 180s for a 45-minute meeting</span></p>
+  <p class="hint">
+    Two extraction passes run: the structured pass, then a recall sweep asked
+    only what the first one missed. This page redirects to the review screen
+    when they finish.
+  </p>
+  <p class="flash bad" id="error" hidden></p>
+</div>
+
+<script>
+// The only JavaScript in the project (spec §16). A server-rendered form cannot
+// report on work that takes ~50s, so the page polls one JSON endpoint.
+const poll = () => fetch("/meeting/{{ meeting.id }}/status")
+  .then(r => r.json())
+  .then(s => {
+    document.getElementById("stage").textContent = s.stage;
+    document.getElementById("elapsed").textContent = s.elapsed_s.toFixed(1);
+    if (s.error) {
+      const box = document.getElementById("error");
+      box.textContent = s.error;
+      box.hidden = false;
+      return;
+    }
+    if (s.done) { window.location = "/meeting/{{ meeting.id }}"; return; }
+    setTimeout(poll, 1000);
+  })
+  .catch(() => setTimeout(poll, 2000));
+poll();
+</script>
+{% endblock %}

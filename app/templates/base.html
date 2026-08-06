@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Meeting Assistant{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">Meeting&nbsp;Assistant</a>
+  <nav>
+    <a href="/">Upload</a>
+    <a href="/meetings">History</a>
+    {% if meeting %}<a href="/meeting/{{ meeting.id }}">Review</a>
+    <a href="/meeting/{{ meeting.id }}/audit">Audit</a>{% endif %}
+  </nav>
+
+  <form class="reviewer" method="post" action="/reviewer">
+    <label for="reviewer-name">Reviewing as</label>
+    <input id="reviewer-name" name="name" value="{{ reviewer }}" placeholder="your name"
+           autocomplete="name" required>
+    <input type="hidden" name="next_url" value="{{ request.url.path }}">
+    <button type="submit" class="ghost">Set</button>
+  </form>
+</header>
+
+{% if settings.dry_run %}
+  <p class="mode dry">DRY RUN — approvals are recorded, payloads are shown, nothing is created.</p>
+{% else %}
+  <p class="mode live">
+    LIVE — approved items are created in
+    {% if settings.repo_url %}<a href="{{ settings.repo_url }}">{{ settings.repo }}</a>{% else %}an unset repo{% endif %}.
+    {% if settings.missing %}<strong>{{ settings.missing|join(', ') }} not set — creation will fail.</strong>{% endif %}
+  </p>
+{% endif %}
+
+<main>
+  {% if not reviewer %}
+    <p class="flash warn">No reviewer name set. Every approval is stamped with who made
+      it (spec &sect;11), so decisions are refused until you set one above.</p>
+  {% endif %}
+  {% if msg %}<p class="flash ok">{{ msg }}</p>{% endif %}
+  {% if err %}<p class="flash bad">{{ err }}</p>{% endif %}
+
+  {% block content %}{% endblock %}
+</main>
+
+<footer>
+  <p>Agentic AI Meeting Assistant · TechBharat Buildathon Use Case B ·
+     nothing reaches GitHub except through an approved audit row.</p>
+</footer>
+</body>
+</html>

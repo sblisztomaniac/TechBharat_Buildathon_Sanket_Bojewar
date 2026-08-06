@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}{{ meeting.title }} — review{% endblock %}
+
+{% block content %}
+
+{% if corrected %}
+  <p class="flash ok">
+    Corrected transcript — same title and date, so the same meeting (spec &sect;9).
+    It was re-extracted, and its items deduplicated against the
+    {{ uploads }} upload{{ '' if uploads == 1 else 's' }} of this meeting by
+    fingerprint. Anything genuinely new appears below; nothing already here was
+    duplicated, and rejections still stand.
+  </p>
+{% endif %}
+
+{% if rerun %}
+  <p class="flash ok">
+    Already processed on {{ meeting.uploaded_at|shorttime }} — showing the existing
+    record. No extraction ran, no items were re-created, and anything you rejected
+    before is still rejected.
+  </p>
+{% endif %}
+
+<h1>{{ meeting.title }} <span class="subtle">— {{ meeting.meeting_date }}</span></h1>
+<p class="counts">
+  {{ counts.total }} item{{ '' if counts.total == 1 else 's' }}
+  · {{ counts.low }} low confidence
+  · {{ counts.unresolved }} unresolved
+  · {{ counts.created }} created
+  · {{ counts.rejected }} rejected
+  {% if elapsed_s is not none %}· {{ elapsed_s }}s{% endif %}
+  {% if meeting.recap_issue_url %}
+    · <a href="{{ meeting.recap_issue_url }}">recap #{{ meeting.recap_issue_number }}</a>
+  {% endif %}
+</p>
+
+<details class="card record">
+  <summary>Summary · Decisions ({{ record.decisions|length }}) ·
+    Open questions ({{ record.open_questions|length }}) ·
+    Risks ({{ record.risks|length }})</summary>
+  <h3>Executive summary</h3>
+  <p>{{ record.executive_summary }}</p>
+  <h3>Decisions</h3>
+  <ul>{% for d in record.decisions %}<li>{{ d }}</li>{% else %}<li class="subtle">none recorded</li>{% endfor %}</ul>
+  <h3>Open questions</h3>
+  <ul>{% for q in record.open_questions %}<li>{{ q }}</li>{% else %}<li class="subtle">none recorded</li>{% endfor %}</ul>
+  <h3>Risks and blockers</h3>
+  <ul>{% for r in record.risks %}<li>{{ r }}</li>{% else %}<li class="subtle">none recorded</li>{% endfor %}</ul>
+</details>
+
+<div class="section-head">
+  <h2>Action items</h2>
+  {% if counts.remaining %}
+    <a class="button primary" href="/meeting/{{ meeting.id }}/approve-all">
+      Approve all remaining ({{ counts.remaining }})</a>
+  {% else %}
+    <span class="subtle">nothing left to approve</span>
+  {% endif %}
+</div>
+<p class="hint">Weakest first — the items most likely to need you are at the top.</p>
+
+{% for card in items %}
+  {% set row = card.row %}
+  <form class="card item status-{{ row.status }}{% if row.status == 'rejected' %} muted{% endif %}"
+        method="post" action="/meeting/{{ meeting.id }}/items/{{ row.id }}/approve">
+
+    <p class="badges">
+      {% if card.unresolved %}<span class="badge unresolved">⚠ UNRESOLVED</span>{% endif %}
+      <span class="badge conf">conf {{ '%.2f'|format(row.confidence) }}</span>
+      {% if card.low_confidence %}<span class="badge low">low confidence</span>{% endif %}
+      {% if row.source == 'sweep' %}<span class="badge sweep">found by recall sweep</span>{% endif %}
+      <span class="badge status">{{ row.status }}</span>
+    </p>
+
+    <label>Title
+      <input type="text" name="title" value="{{ row.title }}" required>
+    </label>
+
+    <div class="row">
+      <label>Owner
+        <select name="owner">
+          <option value="{{ UNRESOLVED }}" {% if card.unresolved %}selected{% endif %}>— select… —</option>
+          {% for person in roster %}
+            <option value="{{ person.name }}" {% if person.name == row.owner_resolved %}selected{% endif %}>
+              {{ person.name }}{% if person.email %} · {{ person.email }}{% endif %}
+            </option>
+          {% endfor %}
+          {% if row.owner_resolved and row.owner_resolved != UNRESOLVED
+                and row.owner_resolved not in roster|map(attribute='name')|list %}
+            <option value="{{ row.owner_resolved }}" selected>{{ row.owner_resolved }} (off roster)</option>
+          {% endif %}
+        </select>
+      </label>
+
+      <label>or type a name
+        <input type="text" name="owner_other" placeholder="someone not on the roster">
+      </label>
+
+      <label>Due
+        <input type="date" name="due_date" value="{{ row.due_date or '' }}">
+      </label>
+
+      <label>Priority
+        <select name="priority">
+          {% for level in ['high', 'medium', 'low'] %}
+            <option value="{{ level }}" {% if row.priority == level %}selected{% endif %}>{{ level }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+
+    <p class="spoken">
+      Heard as <code>{{ row.owner_raw }}</code>{% if row.due_date_raw %},
+      due <code>{{ row.due_date_raw }}</code>{% endif %}.
+      {% if card.unresolved %}
+        <strong>The roster does not identify that person</strong>, so approval is
+        disabled on this card until you name an owner. Everything else approves normally.
+      {% endif %}
+    </p>
+
+    <details>
+      <summary>evidence</summary>
+      <blockquote>{% if row.evidence_speaker %}<b>{{ row.evidence_speaker }}:</b> {% endif %}{{ row.evidence }}</blockquote>
+      <p class="hint">{{ row.description }}</p>
+    </details>
+
+    <details>
+      <summary>payload preview — the exact issue that would be created</summary>
+      <dl class="payload">
+        <dt>title</dt><dd>{{ card.payload.title }}</dd>
+        <dt>labels</dt><dd>{{ card.payload.labels|join(' · ') or '—' }}</dd>
+        <dt>assignee</dt><dd>{{ card.payload.assignees|join(', ') or 'none — no GitHub username on the roster' }}</dd>
+        <dt>body</dt><dd><pre>{{ card.payload.body }}</pre></dd>
+      </dl>
+    </details>
+
+    {% if row.status == 'created' %}
+      <p class="result ok">
+        Issue created — <a href="{{ row.github_issue_url }}">{{ row.github_issue_url }}</a>
+      </p>
+    {% elif row.status == 'failed' %}
+      <p class="result bad">Creation failed: {{ row.error }}</p>
+      <div class="actions">
+        <button type="submit" class="primary">Retry</button>
+      </div>
+    {% elif row.status == 'rejected' %}
+      <p class="result muted">Rejected — not created, and it stays rejected on a re-run.</p>
+      <div class="actions">
+        <button type="submit" class="ghost"
+                formaction="/meeting/{{ meeting.id }}/items/{{ row.id }}/undo">Undo</button>
+      </div>
+    {% elif card.awaiting_creation %}
+      <p class="result muted">
+        {% if settings.dry_run %}
+          Approved and audited · <b>simulated — nothing created</b>
+        {% else %}
+          Approved, awaiting creation.
+        {% endif %}
+      </p>
+      <div class="actions">
+        <button type="submit" class="primary">
+          {% if settings.dry_run %}Re-preview{% else %}Create the issue{% endif %}</button>
+      </div>
+    {% else %}
+      <div class="actions">
+        <button type="submit" class="ghost"
+                formaction="/meeting/{{ meeting.id }}/items/{{ row.id }}/save">Save edits</button>
+        <button type="submit" class="danger"
+                formaction="/meeting/{{ meeting.id }}/items/{{ row.id }}/reject">Reject</button>
+        <button type="submit" class="primary" {% if not card.approvable %}disabled{% endif %}>
+          Approve</button>
+      </div>
+    {% endif %}
+  </form>
+{% else %}
+  <p class="flash warn">No action items were extracted from this transcript.</p>
+{% endfor %}
+
+{% endblock %}

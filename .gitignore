@@ -218,11 +218,12 @@ __marimo__/
 .streamlit/secrets.toml
 
 # --- Project specific ---
-# Local database and extraction cache
+# Local database, extraction cache, and transcripts uploaded through the web UI
 *.db
 *.sqlite
 *.sqlite3
 .cache/
+.uploads/
 
 # Secrets
 *.key

@@ -419,13 +419,19 @@ def extract_with_trace(
     model: str | None = None,
     sweep: bool = True,
     refresh_cache: bool = False,
+    on_stage: Any = None,
 ) -> ExtractionTrace:
     """Run extraction, returning the record plus what the eval harness needs.
 
     ``elapsed_s`` on a cache hit is the latency the *live* call took when the
     entry was written, not the time to read the file — a cache hit measures
     disk, and latency is a scored metric.
+
+    ``on_stage`` is an optional callback the web layer uses to show which pass
+    is running (spec.md §16). Pass 2 is most of the wait on a long transcript,
+    so a page that still says "extracting" through it looks stalled.
     """
+    report = on_stage or (lambda _stage: None)
     model = _resolve_model(model)
     cache_file = cache_path_for(transcript, model, meeting_date, sweep)
 
@@ -468,6 +474,7 @@ def extract_with_trace(
     swept: list[ActionItem] = []
     pass_count = 1
     if sweep:
+        report("recall sweep")
         swept = run_sweep(
             transcript, meeting_date, primary.action_items, model=model, client=client
         )
