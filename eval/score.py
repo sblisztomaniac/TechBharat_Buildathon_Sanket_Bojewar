@@ -67,7 +67,17 @@ _WS = re.compile(r"\s+")
 
 
 def title_tokens(title: str) -> frozenset[str]:
-    """Lowercase, strip punctuation, drop stopwords, return the token set."""
+    """Lowercase, strip punctuation, drop stopwords, return the token set.
+
+    A *set*, so word order is discarded — that is what spec.md §12 specifies,
+    and it is what keeps the tuning signal stable when the model rephrases a
+    title harmlessly.
+
+    Note this is the opposite choice from ``store.normalize``, which preserves
+    token order when building the §9 fingerprint. Not an inconsistency: an
+    over-merging matcher costs a little measurement accuracy, whereas an
+    over-merging fingerprint silently discards a real action item. See §12.
+    """
     cleaned = _PUNCT.sub(" ", title.lower())
     return frozenset(t for t in _WS.split(cleaned) if t and t not in STOPWORDS)
 

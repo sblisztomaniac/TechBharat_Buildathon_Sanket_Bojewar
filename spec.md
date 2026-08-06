@@ -316,10 +316,14 @@ plus explicit **matched / missed / invented** lists.
 
 **Matching is deterministic:**
 
-- **Owner** must match the gold label's owner (compared on resolved email where gold supplies one, otherwise on normalized name)
-- **Title** must clear **Jaccard ≥ 0.5** on normalized token sets — lowercase, strip punctuation, drop stopwords (`the a an to for of and will be by on in`)
+- **Alignment is on title alone.** A pair matches when its **Jaccard ≥ 0.5** on normalized token sets — lowercase, strip punctuation, drop stopwords (`the a an to for of and will be by on in`)
 - Each gold item matches **at most one** extracted item; ties resolve to the highest Jaccard, so one extracted item can't satisfy two labels
-- Anything scoring **0.3–0.5** prints to a `NEAR MISS` list for eyeballing, and counts as **unmatched**
+- Anything scoring **0.3–0.5** prints to a `NEAR MISS` list for eyeballing, and counts as **unmatched**. The scan covers the whole band, not just the pairs left over after alignment — otherwise the near miss that explains an invented item is exactly the one that disappears
+- **Owner accuracy is then scored over the aligned pairs**: of the items that matched on title, what share also have the right owner? Owners compare on resolved email where gold supplies one, otherwise on normalized name — and a bare first name only counts when it is unambiguous within the roster (§6), so `eval/score.py` loads the roster to check
+
+> ⚠️ **Owner does not gate the match, and an earlier draft of this section said it did.** The worked example above settles it: `recall 21/25` and `precision 21/27` share a numerator of 21, while `owner acc` reads `18/21`. If a correct owner were a *precondition* of matching, all 21 matched items would have correct owners and the metric would read `21/21` — it would be 1.00 by construction, measuring nothing. The three metrics are only independently informative if alignment is on title and owner is scored afterwards.
+
+> ⚠️ **The matcher is order-blind; the §9 fingerprint is not. Both are deliberate.** Jaccard over *token sets* discards word order by definition, which is what this section specifies and what keeps the tuning signal stable against harmless rephrasing. The fingerprint cannot afford that: `normalize()` in `store.py` preserves token order, because an earlier version sorted tokens before hashing and "migrate database before deploying frontend" collided with "migrate frontend before deploying database" — same owner, same meeting, opposite meaning, second item silently swallowed as a duplicate. A matcher that over-merges costs a point of measurement accuracy; a fingerprint that over-merges loses real work, which §8 forbids.
 
 The 0.5 threshold is a starting point, calibrated against the gold set on day one and then **frozen**. Changing the threshold mid-tuning changes the score without changing the system — which is exactly the self-deception the deterministic matcher exists to prevent. If it moves, the README records the before and after.
 

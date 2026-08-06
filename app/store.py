@@ -158,6 +158,10 @@ def normalize(text: str | None) -> str:
     Silent loss is the wrong failure. spec.md §8 is explicit that nothing is
     auto-suppressed and the human filters, so a surplus near-duplicate the
     reviewer can reject beats a real item that never reaches them.
+
+    The eval matcher (``eval/score.py``) makes the opposite choice and compares
+    unordered token sets, per §12. Deliberate on both sides: over-merging there
+    costs measurement accuracy, over-merging here loses work.
     """
     cleaned = "".join(c if c.isalnum() or c.isspace() else " " for c in (text or "").lower())
     return " ".join(t for t in cleaned.split() if t and t not in STOPWORDS)
