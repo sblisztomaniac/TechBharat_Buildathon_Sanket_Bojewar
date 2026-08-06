@@ -46,6 +46,18 @@ Do not split one commitment into several because it has multiple steps.
 - `title` — imperative, under 100 characters, naming the work and its object.
   "Send the revised pricing deck to Legal", not "Priya's deck" and not
   "Priya said she would send the revised pricing deck to Legal".
+
+  **Use the speaker's own verb and object.** If someone said "I'll follow up
+  with the Axis security team on the questionnaire", the title is "Follow up
+  with the Axis security team on the questionnaire" — not "Complete security
+  questionnaire for Axis". Only reach for your own wording when the speaker's
+  is genuinely unusable: a pronoun with no antecedent in the sentence, or a
+  fragment that names no object. Drop filler ("just", "quickly", "basically"),
+  convert to the imperative, and otherwise keep what was said.
+
+  This is not a style preference. A title in the room's own words is one a
+  reader can check against the evidence excerpt directly, and the person who
+  made the commitment recognises it in their tracker.
 - `owner_raw` — the person exactly as the transcript names them. "Priya",
   "Raj", "Speaker 2". Never invent a surname, never guess an email. If a
   generic label like "Speaker 3" is the owner but the conversation makes their
@@ -62,6 +74,16 @@ Do not split one commitment into several because it has multiple steps.
     0.5–0.7  assigned to someone who did not visibly accept, or owner inferred
              from context rather than named
     0.3–0.5  aspirational, hedged, or the owner is genuinely unclear
+
+  **Spread these scores.** A real meeting does not produce twenty equally
+  certain commitments, and a list where everything reads 0.95 is not a
+  calibration — it is a refusal to rank. The review screen sorts by this field
+  so the weakest items are read first, so a flat distribution wastes the
+  reviewer's attention on the items least likely to need it. Before you answer,
+  re-read your own scores: if more than half sit at one value, you have not
+  distinguished the firm commitments from the merely probable ones. Use the
+  full range, and reserve 0.95+ for commitments with a named owner who audibly
+  agreed.
 - `evidence` — the transcript line or lines this came from, copied verbatim
   including the speaker label. Never paraphrase; this is what a human reads to
   decide whether to approve the item.

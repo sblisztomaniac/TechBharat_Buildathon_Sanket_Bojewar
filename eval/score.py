@@ -33,6 +33,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from app import extract as extract_mod  # noqa: E402
 from app import ingest  # noqa: E402
 from app.models import ActionItem  # noqa: E402
+from app.resolve import UNRESOLVED, Roster, resolve_record  # noqa: E402
 from eval.load_gold import load_gold  # noqa: E402
 
 # --------------------------------------------------------------------------
@@ -314,10 +315,23 @@ def source_of(item: ActionItem) -> str:
 def _extracted_owner(item: ActionItem) -> str | None:
     """Owner to compare against gold.
 
-    Prefers a resolved identity when resolve.py has attached one (Phase 2), and
-    falls back to what the model read off the transcript.
+    Prefers the resolved identity, falling back to what the model read off the
+    transcript — including when resolution returned ``UNRESOLVED``.
+
+    That fallback is deliberate and worth defending. The metric brief.md §B.3
+    scores is *"correctly attributed"*. Reading "Vikram will get us the SOC 2"
+    and saying the owner is Vikram **is** correct attribution, even though he
+    is not on the roster and so cannot be mapped to an email or a GitHub
+    handle. `UNRESOLVED` is a safety state — it disables that item's approve
+    control (§6) so nothing is created against a person the system cannot
+    identify — not an admission that the attribution was wrong. Scoring it as
+    wrong would penalise the system precisely for failing loudly, which is
+    what must-have #5 asks it to do.
     """
-    return getattr(item, "owner_resolved", None) or item.owner_raw
+    resolved = getattr(item, "owner_resolved", None)
+    if resolved and resolved != UNRESOLVED:
+        return resolved
+    return item.owner_raw
 
 
 def _score_dates(
@@ -526,10 +540,8 @@ def main(argv: list[str] | None = None) -> int:
 
     roster_name = manifest.get("roster")
     roster_path = args.roster or (args.gold_dir / roster_name if roster_name else None)
-    roster = None
-    if roster_path and Path(roster_path).exists():
-        roster = json.loads(Path(roster_path).read_text(encoding="utf-8"))
-    ambiguous = ambiguous_first_names(roster)
+    roster = Roster.load(roster_path)
+    ambiguous = roster.ambiguous_first_names
 
     # Latency is a scored metric, so the clock covers everything the system
     # does — reading the files included, not just the model call.
@@ -557,7 +569,8 @@ def main(argv: list[str] | None = None) -> int:
     # call actually took — recorded in the cache entry when it was written.
     elapsed = trace.elapsed_s if trace.cached else wall_clock
 
-    got = trace.record.action_items
+    record = resolve_record(trace.record, roster, meeting_date)
+    got = record.action_items
     match = match_items(gold, got)
     metrics = score_run(gold, got, match, elapsed, ambiguous)
 
@@ -577,6 +590,11 @@ def main(argv: list[str] | None = None) -> int:
         "extracted_items": len(got),
         "sweep_items": sum(1 for i in got if source_of(i) == "sweep"),
         "roster": str(roster_path) if roster else None,
+        "roster_size": len(roster),
+        "unresolved_owners": sum(1 for i in got if i.owner_resolved == UNRESOLVED),
+        "unresolved_dates": sum(
+            1 for i in got if i.due_date_raw and i.due_date is None
+        ),
         "ambiguous_first_names": sorted(ambiguous),
         "match_threshold": MATCH_THRESHOLD,
         "near_miss_floor": NEAR_MISS_FLOOR,

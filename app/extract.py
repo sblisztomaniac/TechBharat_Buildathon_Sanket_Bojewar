@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 import time
 from dataclasses import dataclass
 from datetime import date
@@ -39,6 +40,13 @@ from app.models import (
 from app.prompts import EXTRACTION_PROMPT, SWEEP_PROMPT, format_existing_items
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+TRANSIENT_STATUS = frozenset({429, 500, 502, 503, 504})
+"""Server-side and rate-limit failures worth waiting out. A 400 or 404 is a bug
+in our request and retrying it just wastes the latency budget."""
+
+TRANSIENT_RETRIES = 3
+TRANSIENT_BACKOFF_S = 4.0
 
 DEFAULT_MODEL = "gemini-3.6-flash"
 """spec.md §3 names Gemini 2.5 Flash. The API now 404s that model for new keys
@@ -218,21 +226,40 @@ def _generate(
     from google.genai import errors as genai_errors
     from google.genai import types
 
-    try:
-        response = client.models.generate_content(
-            model=model,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=system_instruction,
-                response_mime_type="application/json",
-                response_schema=schema,
-                temperature=0.2,
-            ),
-        )
-    except genai_errors.APIError as error:
-        # Re-raised as our own type so callers never need to import the SDK to
-        # handle a transport failure. The seam is the point of this file.
-        raise ExtractionError(f"{model}: {error}") from error
+    config = types.GenerateContentConfig(
+        system_instruction=system_instruction,
+        response_mime_type="application/json",
+        response_schema=schema,
+        temperature=0.2,
+    )
+
+    # A free-tier model returns 503 "high demand" often enough that it will
+    # happen during a demo. Latency budget is 180s and a run costs ~55s, so
+    # there is room to wait one out — and failing the whole extraction on a
+    # transient blip would fail a scored metric outright.
+    last_error: Exception | None = None
+    for attempt in range(TRANSIENT_RETRIES + 1):
+        try:
+            response = client.models.generate_content(
+                model=model, contents=contents, config=config
+            )
+            break
+        except genai_errors.APIError as error:
+            status = getattr(error, "code", None) or getattr(error, "status_code", None)
+            if status not in TRANSIENT_STATUS or attempt == TRANSIENT_RETRIES:
+                # Re-raised as our own type so callers never need to import the
+                # SDK to handle a transport failure. The seam is the point.
+                raise ExtractionError(f"{model}: {error}") from error
+            last_error = error
+            delay = TRANSIENT_BACKOFF_S * (2**attempt)
+            print(
+                f"  {model} returned {status}; retrying in {delay:.0f}s "
+                f"(attempt {attempt + 2}/{TRANSIENT_RETRIES + 1})",
+                file=sys.stderr,
+            )
+            time.sleep(delay)
+    else:  # pragma: no cover — the loop always breaks or raises
+        raise ExtractionError(f"{model}: exhausted retries", raw=None) from last_error
     raw = response.text or ""
     reason = _finish_reason(response)
 
@@ -354,6 +381,37 @@ def _merge_sweep(
 # ---------------------------------------------------------------------------
 
 
+def run_sweep(
+    transcript: str,
+    meeting_date: date,
+    existing: list[ActionItem],
+    *,
+    model: str | None = None,
+    client: Any = None,
+) -> list[ActionItem]:
+    """Pass 2 in isolation — spec.md §5.
+
+    Separately callable so the sweep can be exercised against a deliberately
+    incomplete item list. On a transcript pass 1 already covers, the sweep
+    correctly returns nothing, which proves it is harmless but not that it
+    works; handing it a list with known omissions is what proves the latter.
+    """
+    model = _resolve_model(model)
+    client = client or _client()
+    result = _generate_with_retry(
+        client=client,
+        model=model,
+        system_instruction=SWEEP_PROMPT.format(
+            meeting_date=meeting_date.isoformat(),
+            existing_items=format_existing_items(existing),
+        ),
+        contents=f"# Meeting transcript\n\n{transcript}",
+        schema=SweepResult,
+        label="pass 2 (recall sweep)",
+    )
+    return result.missed_items
+
+
 def extract_with_trace(
     transcript: str,
     meeting_date: date,
@@ -410,19 +468,9 @@ def extract_with_trace(
     swept: list[ActionItem] = []
     pass_count = 1
     if sweep:
-        sweep_instruction = SWEEP_PROMPT.format(
-            meeting_date=meeting_date.isoformat(),
-            existing_items=format_existing_items(primary.action_items),
+        swept = run_sweep(
+            transcript, meeting_date, primary.action_items, model=model, client=client
         )
-        sweep_result = _generate_with_retry(
-            client=client,
-            model=model,
-            system_instruction=sweep_instruction,
-            contents=f"# Meeting transcript\n\n{transcript}",
-            schema=SweepResult,
-            label="pass 2 (recall sweep)",
-        )
-        swept = sweep_result.missed_items
         pass_count = 2
 
     elapsed = time.perf_counter() - started

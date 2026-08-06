@@ -1,10 +1,16 @@
-"""Ingest → extract → store, wired together. spec.md §5.
+"""Ingest → extract → resolve → store, wired together. spec.md §5.
 
-Phase 1 stops here: owner and date resolution (``resolve.py``) is Phase 2, and
-nothing in this file talks to GitHub. What it does provide is the runnable form
-of the Phase 1 claim — the same file ingested twice produces zero new rows.
+Stops at the approval gate: nothing in this file talks to GitHub, and no item
+leaves here in any state but ``pending``. The review screen and the gate itself
+are Phase 3.
 
-    python -m app.pipeline eval/gold/transcript.txt --title "Product & Platform Sync"
+Resolution re-runs on every pass, including one that skips extraction from a
+stored record. It costs nothing, and it means a corrected roster or a corrected
+meeting date takes effect without spending an API call.
+
+    python -m app.pipeline eval/gold/transcript.txt \\
+        --title "Product & Platform Sync" --meeting-date 2026-08-04 \\
+        --roster eval/gold/roster.json
 """
 
 from __future__ import annotations
@@ -18,7 +24,8 @@ from pathlib import Path
 
 from app import extract as extract_mod
 from app import ingest, store
-from app.models import ExtractedRecord
+from app.resolve import UNRESOLVED, Roster, resolve_record
+from app.models import ExtractedRecord, ResolvedRecord
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -28,7 +35,7 @@ class RunResult:
     run_id: str
     meeting_id: int
     is_rerun: bool
-    record: ExtractedRecord
+    record: ResolvedRecord
     stats: store.UpsertStats
     elapsed_s: float
     cached: bool
@@ -105,9 +112,21 @@ def _run_within(
         raw_transcript=transcript.raw,
     )
 
-    if roster_path is not None:
-        people = json.loads(Path(roster_path).read_text(encoding="utf-8"))
-        store.save_roster(conn, meeting.id, people)
+    roster = Roster.load(roster_path)
+    if roster:
+        store.save_roster(
+            conn,
+            meeting.id,
+            [
+                {
+                    "name": p.name,
+                    "aliases": list(p.aliases),
+                    "email": p.email,
+                    "github_username": p.github_username,
+                }
+                for p in roster.people
+            ],
+        )
 
     stored = store.load_record(conn, meeting.id) if meeting.is_rerun else None
     if stored is not None:
@@ -121,6 +140,11 @@ def _run_within(
         record = trace.record
         trace_model, elapsed, cached, skipped = trace.model, trace.elapsed_s, trace.cached, False
         store.save_record(conn, meeting.id, record)
+
+    # spec.md §5: owners and dates resolve after extraction, before storage.
+    # Always re-run, even on a stored record — resolution is free, and a
+    # corrected roster or meeting date must take effect without a new API call.
+    record = resolve_record(record, roster, meeting_date)
 
     stats = store.upsert_items(
         conn, meeting_id=meeting.id, mkey=meeting.meeting_key, items=record.action_items
@@ -142,6 +166,12 @@ def _run_within(
             "items_inserted": stats.inserted,
             "items_already_present": stats.already_present,
             "items_kept_rejected": stats.kept_rejected,
+            "owners_unresolved": sum(
+                1 for i in record.action_items if i.owner_resolved == UNRESOLVED
+            ),
+            "dates_unresolved": sum(
+                1 for i in record.action_items if i.due_date_raw and i.due_date is None
+            ),
         },
         evidence=f"{len(transcript.turns)} turns, {transcript.word_count} words",
     )
@@ -194,6 +224,19 @@ def main(argv: list[str] | None = None) -> int:
         f"{result.stats.already_present} already present · "
         f"{result.stats.kept_rejected} kept rejected"
     )
+
+    items = result.record.action_items
+    unresolved = [i for i in items if i.owner_resolved == UNRESOLVED]
+    undated = [i for i in items if i.due_date_raw and i.due_date is None]
+    print(
+        f"resolved   {len(items) - len(unresolved)}/{len(items)} owners · "
+        f"{sum(1 for i in items if i.due_date)} dates"
+    )
+    # Named, not just counted: "fails loudly" means the operator can see who.
+    for item in unresolved:
+        print(f"           ⚠ UNRESOLVED owner {item.owner_raw!r} — {item.title}")
+    for item in undated:
+        print(f"           ⚠ unparsed deadline {item.due_date_raw!r} — {item.title}")
     return 0
 
 

@@ -344,19 +344,24 @@ def upsert_items(
 
         source = getattr(item, "source", ItemSource.primary)
         try:
+            due_date = getattr(item, "due_date", None)
             conn.execute(
                 """INSERT INTO action_items
                        (meeting_id, fingerprint, title, description, owner_raw,
-                        due_date_raw, priority, confidence, evidence, evidence_speaker,
-                        status, source, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
+                        owner_resolved, due_date_raw, due_date, priority, confidence,
+                        evidence, evidence_speaker, status, source, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
                 (
                     meeting_id,
                     fp,
                     item.title,
                     item.description,
                     item.owner_raw,
+                    # Derived, and deliberately absent from the fingerprint —
+                    # the human edits this during review (§9).
+                    getattr(item, "owner_resolved", None),
                     item.due_date_raw,
+                    due_date.isoformat() if due_date else None,
                     item.priority.value if hasattr(item.priority, "value") else item.priority,
                     item.confidence,
                     item.evidence,
