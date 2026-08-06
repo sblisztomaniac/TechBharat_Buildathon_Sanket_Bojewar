@@ -366,6 +366,37 @@ def test_an_anonymous_approval_is_refused(conn, seeded):
         approve_item(conn, item_id=int(item["id"]), actor="   ")
 
 
+def test_a_request_that_bypasses_the_form_cannot_blank_title_or_owner(conn, seeded):
+    """The Phase 4 verify probe: POST the approve route directly, skip the form.
+
+    ``web.approve()`` calls ``edit_item`` with whatever the request body yields
+    before it calls ``approve_item``. A raw POST with no body — exactly what a
+    probe bypassing the disabled UI control sends — must not be able to wipe the
+    item's title or owner on its way to being correctly refused.
+    """
+    from app.approval import edit_item
+
+    meeting, item = seeded
+
+    with pytest.raises(ApprovalRefused, match="Title cannot be blank"):
+        edit_item(
+            conn,
+            item_id=int(item["id"]),
+            fields={"title": "", "owner_resolved": item["owner_resolved"], "due_date": None, "priority": "medium"},
+            actor="Sanket",
+        )
+    assert store.get_item(conn, int(item["id"]))["title"] == item["title"]
+
+    with pytest.raises(ApprovalRefused, match="Owner cannot be blank"):
+        edit_item(
+            conn,
+            item_id=int(item["id"]),
+            fields={"title": item["title"], "owner_resolved": "", "due_date": None, "priority": "medium"},
+            actor="Sanket",
+        )
+    assert store.get_item(conn, int(item["id"]))["owner_resolved"] == item["owner_resolved"]
+
+
 def test_the_approval_row_is_written_before_the_item_can_be_created(conn, seeded):
     """The ordering the whole design rests on.
 
