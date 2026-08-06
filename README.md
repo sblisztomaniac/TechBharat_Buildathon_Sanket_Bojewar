@@ -9,9 +9,9 @@ TechBharat Buildathon Cohort #2 · Use Case B · Sanket Bojewar
 - [`brief.md`](./brief.md) — the graded requirements. Frozen.
 - [`spec.md`](./spec.md) — every build decision, and why.
 
-> **Build status: Phase 1 of 6 complete.** Ingest, extraction and persistence
-> work, and the eval harness prints numbers. There is no UI and no GitHub
-> integration yet — those are Phase 3.
+> **Build status: Phase 2 of 6 complete.** Ingest, extraction, resolution and
+> persistence work, and all five scored metrics pass on the gold set. There is
+> no UI and no GitHub integration yet — those are Phase 3.
 
 ---
 
@@ -42,7 +42,8 @@ runs without one.
 
 ```bash
 python eval/score.py                        # score extraction against the gold set
-python -m app.pipeline <transcript.txt>     # ingest → extract → store one meeting
+python eval/sweep_check.py                  # prove pass 2 recovers what pass 1 missed
+python -m app.pipeline <transcript.txt>     # ingest → extract → resolve → store
 pytest                                      # unit tests
 python -m app                               # the web app (Phase 3 — not built yet)
 ```
@@ -63,7 +64,8 @@ transcript (.txt / .vtt / .srt)
         │                asked only "what was missed?" → source="sweep"
         │        cached to .cache/{file_sha}_{prompt_sha}.json
         ▼
-  resolve.py ─── owners → roster · relative dates → ISO        [Phase 2]
+  resolve.py ─── owners → roster (loud UNRESOLVED on a miss)
+        │        relative dates → ISO, anchored to the meeting date
         │
         ▼
   store.py ───── upsert by fingerprint; rejected items stay rejected
@@ -104,46 +106,85 @@ Targets are from `brief.md` §B.3. Measured against the gold set with
 `python eval/score.py`.
 
 <!-- BASELINE:START -->
-**Baseline — 5 Aug 2026, `gemini-3.6-flash`, two passes, no prompt tuning yet.**
+**After Phase 2 — 6 Aug 2026, `gemini-3.6-flash`, two passes, tuned prompt.**
 
 | Metric | Target | Measured | |
 |---|---|---|---|
-| Action item recall | ≥ 0.80 | **0.85** (17/20) | PASS |
-| Action item precision | ≥ 0.75 | **0.85** (17/20) | PASS |
-| Owner accuracy | ≥ 0.85 | **1.00** (17/17) | PASS |
-| Date resolution | ≥ 0.90 | *pending* | `resolve.py` is Phase 2 |
-| End-to-end latency | < 180s | **57.4s** | PASS |
-| Unapproved actions | 0 | *n/a* | no side effects exist yet |
+| Action item recall | ≥ 0.80 | **0.95** (19/20) | PASS |
+| Action item precision | ≥ 0.75 | **0.95** (19/20) | PASS |
+| Owner accuracy | ≥ 0.85 | **1.00** (19/19) | PASS |
+| Date resolution | ≥ 0.90 | **1.00** (15/15) | PASS |
+| End-to-end latency | < 180s | **52.7s** | PASS |
+| Unapproved actions | 0 | *n/a* | no side effects exist yet — Phase 3 |
 | Duplicate suppression | no duplicates | **0 new rows on re-run** | PASS |
 
 Reproduce with `python eval/score.py`. The first run costs one API call and
 about a minute; every run after that reads `.cache/` and takes 0.1s, reporting
 the latency the live call actually took rather than the time to read a file.
 
-**Read the recall number carefully.** The extractor found all 20 commitments.
-Three scored as *missed* because their titles fell below the frozen Jaccard 0.5
-threshold against my wording — the model wrote "Consult counsel on RBI
-reporting obligation", the label says "Check whether the double-charge triggers
-an RBI reporting obligation". Those three also appear in the *invented* list, so
-each costs both recall and precision. True extraction recall on this transcript
-is 20/20; measured recall is 17/20.
+### What moved, and why
 
-The threshold stays at 0.5 anyway. Moving it now would raise the score without
-changing the system, which is precisely the self-deception a deterministic
-matcher exists to prevent. The honest fix is Phase 2's job: prompt the model
-toward the verb the transcript actually used. If the threshold ever does move,
-the before and after get recorded here.
+| | Phase 1 baseline | After tuning |
+|---|---|---|
+| Recall | 0.85 (17/20) | **0.95** (19/20) |
+| Precision | 0.85 (17/20) | **0.95** (19/20) |
+| Distinct confidence values | 4 | **8** |
+| Items sharing the modal confidence | 15 / 20 | **8 / 20** |
 
-**Three things the baseline surfaced for Phase 2:**
+Two prompt changes, no matcher changes:
 
-1. **The recall sweep added nothing.** All 20 items came from pass 1; pass 2
-   returned an empty list. It is currently pure latency cost. Phase 2 has to
-   make it earn its place or drop it.
-2. **Confidence is barely calibrated.** 15 of 20 items came back at exactly
-   0.95. Since confidence drives the review sort order, a flat distribution
-   means the review screen has no signal to sort on.
-3. **The generic-speaker path works.** `Speaker 5` resolved to Meera from her
-   self-introduction, and all three of her items were correctly capped at 0.70.
+**Use the speaker's own verb and object.** Every one of the three baseline
+misses was the model paraphrasing away from wording the transcript supplied
+verbatim — it wrote "Complete security questionnaire for Axis" where Ananya had
+said "I'll follow up with the Axis security team on the questionnaire". This is
+a faithfulness fix rather than a scoring trick: a title in the room's own words
+is one a reviewer can check against the evidence excerpt directly.
+
+**Spread the confidence scores.** 15 of 20 items came back at exactly 0.95,
+which is not a calibration but a refusal to rank — and the review screen sorts
+on this field, so a flat distribution wastes reviewer attention on the items
+least likely to need it.
+
+**The one remaining miss is my label, not a missed commitment.** The model
+titled it "Check with counsel regarding RBI reporting obligation", following
+the transcript's actual words; my gold label reads "Check whether the
+double-charge triggers an RBI reporting obligation", written from the
+surrounding discussion. Jaccard 0.36, so it counts against both recall and
+precision. **The label stays as written** — editing gold to match output is the
+self-deception the frozen matcher exists to prevent. The matcher constants have
+not moved from 0.5 / 0.3.
+
+### The recall sweep
+
+On this transcript pass 2 adds **nothing**: pass 1 finds all 20 commitments, so
+the sweep correctly returns an empty list. That proves it is harmless, not that
+it works — an implementation that always returned nothing would score the same.
+
+`python eval/sweep_check.py` settles it. It hides every third item from pass 1's
+output and asks the sweep what was missed:
+
+```
+shown to sweep    13
+hidden from sweep 7
+sweep returned    7 item(s)
+RECOVERY 7/7 = 100%
+```
+
+Seven recovered, seven returned, no noise.
+
+### Owner resolution
+
+19 of 20 owners resolve. The twentieth is **Vikram**, seeded into the transcript
+precisely because he is absent from the roster: he resolves to `UNRESOLVED` via
+the `not-on-roster` rule, and `brief.md` must-have #5 asks the system to fail
+loudly there rather than guess. `Speaker 5` resolves to Meera Krishnan from her
+in-line self-introduction.
+
+Owner accuracy scores `UNRESOLVED` items against what the model read, not
+against the sentinel. Reading "Vikram will get us the SOC 2" and saying the
+owner is Vikram *is* correct attribution; `UNRESOLVED` is a safety state that
+disables approval, not an admission the attribution was wrong. Scoring it as
+wrong would penalise the system for failing loudly.
 <!-- BASELINE:END -->
 
 ### About the gold set
@@ -167,11 +208,14 @@ thin adapter so the real labels drop in without touching anything else; see
 |---|---|---|
 | 0 | Setup — skeleton, models, `.env.example` | ✅ |
 | 1 | Foundation — eval harness, ingest, extract, store | ✅ |
-| 2 | Accuracy — `resolve.py`, prompt tuning, the §13 test suite | — |
+| 2 | Accuracy — `resolve.py`, prompt tuning, the §13 test suite | ✅ |
 | 3 | Close the loop — review screen, approval gate, GitHub | — |
 | 4 | Evidence — GIFs, design pass, measured latency | — |
 | 5 | Deliverables — README, demo video, Drive folder | — |
 | 6 | Buffer — audio, then code-switched speech | — |
 
-Phase 1 ships no UI, no GitHub integration and no owner/date resolution. That
-is the phase boundary, not an omission.
+Phase 2 ships no UI and no GitHub integration. That is the phase boundary, not
+an omission. One §13 clause is genuinely deferred rather than done: the runtime
+checks on `create_issue` cannot be written until `github.py` exists in Phase 3.
+`tests/test_approval_gate.py` holds the import-boundary half of that test now —
+passing vacuously, as a tripwire laid before the thing it guards.

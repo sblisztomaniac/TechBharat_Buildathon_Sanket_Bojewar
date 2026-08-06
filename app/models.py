@@ -16,6 +16,7 @@ two constraints apply:
 
 from __future__ import annotations
 
+import datetime as dt
 from enum import Enum
 
 from pydantic import BaseModel, Field
@@ -111,6 +112,30 @@ class ExtractedRecord(MeetingRecord):
     """What ``extract()`` returns: the record, with per-item provenance."""
 
     action_items: list[ExtractedItem]
+
+
+class ResolvedItem(ExtractedItem):
+    """An extracted item after ``resolve.py`` has run — spec.md §6, §7.
+
+    Every field here is derived in Python, never asked of the model.
+    ``owner_resolved`` is a full roster name or the ``UNRESOLVED`` sentinel;
+    ``due_date`` is ``None`` when nothing parseable was said. The ``_rule``
+    fields record *which* rule fired, so a wrong date is traceable to the rule
+    that produced it rather than blamed on extraction.
+    """
+
+    owner_resolved: str
+    owner_email: str | None
+    owner_github: str | None
+    owner_rule: str
+    due_date: dt.date | None
+    date_rule: str
+
+
+class ResolvedRecord(ExtractedRecord):
+    """The record as the review screen sees it: identities and dates settled."""
+
+    action_items: list[ResolvedItem]
 
 
 class SweepResult(BaseModel):
