@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Meetings{% endblock %}
+
+{% block content %}
+<h1>Meetings</h1>
+<p class="lede">Upload the same transcript again and it lands straight back on its
+   existing review page — no second extraction, no duplicate items.</p>
+
+<table class="audit">
+  <thead><tr><th>date</th><th>title</th><th>items</th><th>created</th><th>pending</th><th>recap</th><th></th></tr></thead>
+  <tbody>
+  {% for m in meetings %}
+    <tr>
+      <td class="mono">{{ m.meeting_date }}</td>
+      <td><a href="/meeting/{{ m.id }}">{{ m.title }}</a>
+          {% if m.upload_count > 1 %}
+            <span class="badge">{{ m.upload_count }} uploads</span>
+          {% endif %}</td>
+      <td>{{ m.item_count }}</td>
+      <td>{{ m.created_count }}</td>
+      <td>{{ m.pending_count }}</td>
+      <td>{% if m.recap_issue_url %}<a href="{{ m.recap_issue_url }}">#{{ m.recap_issue_number }}</a>
+          {% else %}<span class="subtle">—</span>{% endif %}</td>
+      <td><a href="/meeting/{{ m.id }}/audit">audit</a></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="subtle">Nothing processed yet. <a href="/">Upload a transcript.</a></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

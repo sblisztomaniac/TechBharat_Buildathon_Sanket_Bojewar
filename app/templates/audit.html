@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ meeting.title }} — audit{% endblock %}
+
+{% block content %}
+<h1>Audit log <span class="subtle">— {{ meeting.title }}</span></h1>
+<p class="lede">
+  One row per side effect and per human decision, each carrying the evidence it
+  was based on. Append-only, enforced by a SQLite trigger: an UPDATE or a DELETE
+  against this table raises.
+  <b>Every <code>issue_created</code> row is preceded by an <code>approved</code>
+  row naming a human</b> — that is what "zero unapproved actions" means here.
+</p>
+
+<p class="filters">
+  <a class="chip {% if not active_action %}on{% endif %}"
+     href="/meeting/{{ meeting.id }}/audit">all</a>
+  {% for a in actions %}
+    <a class="chip {% if active_action == a %}on{% endif %}"
+       href="/meeting/{{ meeting.id }}/audit?action={{ a }}">{{ a }}</a>
+  {% endfor %}
+</p>
+
+<table class="audit">
+  <thead>
+    <tr><th>time</th><th>actor</th><th>action</th><th>item</th><th>evidence</th><th>payload</th></tr>
+  </thead>
+  <tbody>
+  {% for r in rows %}
+    <tr class="action-{{ r.action }}">
+      <td class="mono">{{ r.ts|shorttime }}</td>
+      <td>{{ r.actor }}</td>
+      <td><span class="badge status">{{ r.action }}</span></td>
+      <td>{% if r.item_title %}{{ r.item_title }}{% else %}<span class="subtle">—</span>{% endif %}</td>
+      <td class="evidence">{{ r.evidence or '' }}</td>
+      <td>
+        {% if r.payload_json %}
+          <details><summary>payload</summary><pre>{{ r.payload_json }}</pre></details>
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="subtle">Nothing logged for this meeting yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<p class="hint">run_id groups everything one upload produced; a second run of the
+   same file is visibly a different run.</p>
+{% endblock %}

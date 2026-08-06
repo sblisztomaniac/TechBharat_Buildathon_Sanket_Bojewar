@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Upload a transcript{% endblock %}
+
+{% block content %}
+<h1>Process a meeting</h1>
+<p class="lede">
+  Reads the transcript, extracts the decisions and the commitments, resolves
+  owners and relative dates — and then waits for you before it creates anything.
+</p>
+
+<form class="card upload" method="post" action="/upload" enctype="multipart/form-data">
+  <label for="transcript">Transcript <span class="req">required</span></label>
+  <input id="transcript" type="file" name="transcript" accept=".txt,.vtt,.srt" required>
+  <p class="hint">.txt, .vtt or .srt. Speaker labels are used when present.</p>
+
+  <label for="roster">Roster <span class="opt">optional</span></label>
+  <input id="roster" type="file" name="roster" accept=".json,.csv">
+  <p class="hint">
+    JSON is canonical: <code>[{"name": "Priya Sharma", "aliases": ["Priya"],
+    "email": "priya@example.com", "github_username": "priyash"}]</code>.
+    CSV works too, with aliases pipe-separated. Without one, every owner comes
+    back <code>UNRESOLVED</code> and cannot be approved until you name someone.
+  </p>
+
+  <label for="meeting_date">Meeting date <span class="req">required</span></label>
+  <input id="meeting_date" type="date" name="meeting_date" value="{{ today }}" required>
+  <p class="hint">Every relative deadline — "next Friday", "end of the quarter" —
+     is anchored to this.</p>
+
+  <label for="title">Title <span class="opt">optional</span></label>
+  <input id="title" type="text" name="title" placeholder="defaults to the filename">
+  <p class="hint">Title + date identify the meeting, so a corrected transcript
+     re-uploaded under the same pair deduplicates rather than doubling.</p>
+
+  <button type="submit" class="primary">Process</button>
+</form>
+{% endblock %}
