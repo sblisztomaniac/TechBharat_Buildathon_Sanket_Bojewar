@@ -144,8 +144,12 @@ with a named reviewer and the transcript line it was based on.
 
 - **Audio ingest** — transcription is a solved API call; it was ranked below
   every scored requirement
-- **Code-switched speech** — a Hindi/English line survives extraction today,
-  but it isn't solved, and Indian standups mix languages constantly
+- **Code-switched speech, measured properly** — the model is already
+  multilingual, and a full Hinglish commitment in the test transcript
+  (*"bilkul simple fix hai, main isko aaj shaam tak sort kar dunga"*) extracts
+  correctly. What's missing is a *measurement*: that same commitment is
+  restated in English later in the meeting, so one line can't prove the Hindi
+  was what got read. A scored code-switched set would settle it
 - **Cross-meeting memory** — carry open items forward, flag anything that has
   slipped twice
 - **Automated follow-up** — nudge before a due date, and detect in the next
@@ -153,10 +157,15 @@ with a named reviewer and the transcript line it was based on.
 
 ### What you say
 
-Close on the honest gap. Audio isn't built and code-switching isn't solved —
-saying so is cheaper than being caught claiming otherwise, and the same
-discipline is why every number on slide 3 is one I can reproduce in front of
-you.
+Close on the honest gap. Audio isn't built, and code-switching works but isn't
+*measured* — those are different claims and the difference matters. Saying so
+is cheaper than being caught overclaiming, and the same discipline is why every
+number on slide 3 is one I can reproduce in front of you.
+
+If someone asks whether it handles Hindi: yes, and show them line 74 of the
+transcript. Then say what you don't know — that the same commitment appears in
+English later, so you can't prove which one the model used. That answer is
+stronger than a confident yes.
 
 ---
 
