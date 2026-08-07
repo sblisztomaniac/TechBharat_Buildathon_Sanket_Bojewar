@@ -241,3 +241,7 @@ hitl.png
 # Scratch
 *.jsonl
 eval/last-run.json
+
+# Real meeting recordings — never commit
+demo/transcript2.txt
+demo/transcript3.txt

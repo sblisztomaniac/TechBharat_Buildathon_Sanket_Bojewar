@@ -28,11 +28,18 @@ TechBharat Buildathon Cohort #2 · Use Case B · Sanket Bojewar
 git clone https://github.com/sblisztomaniac/TechBharat_Buildathon_Sanket_Bojewar
 cd TechBharat_Buildathon_Sanket_Bojewar
 
-python -m venv .venv && source .venv/bin/activate
+python3.12 -m venv .venv && source .venv/bin/activate   # 3.12 or newer
 pip install -r requirements.txt
 
 cp .env.example .env      # add GEMINI_API_KEY — free from https://aistudio.google.com/apikey
+python -m app             # http://127.0.0.1:8000
 ```
+
+**Python 3.12 or newer is required** — the code uses `str | None` type syntax
+that older versions reject at import. `GEMINI_API_KEY` is the only value you
+must fill in; everything else has a working default. The first extraction takes
+about a minute and needs network; every run after that reads `.cache/` and is
+instant.
 
 `GITHUB_TOKEN` can stay empty. With `DRY_RUN=true` — the default, and the
 default in the wrong direction on purpose — the whole flow runs end to end
@@ -60,8 +67,67 @@ python -m app                               # the web app on http://127.0.0.1:80
 python eval/score.py                        # score extraction against the gold set
 python eval/sweep_check.py                  # prove pass 2 recovers what pass 1 missed
 python -m app.pipeline <transcript.txt>     # ingest → extract → resolve → store, no UI
-pytest                                      # 276 unit and end-to-end tests
+pytest                                      # 277 unit and end-to-end tests
 ```
+
+---
+
+## Reproduce the demo
+
+Everything the demo uses is committed. `demo/` holds a synthetic standup — a
+fake company, fake people, `.test` addresses — written against `spec.md` §15 and
+seeded so that every behaviour worth showing has something to exercise it.
+
+```bash
+python -m app          # then open http://127.0.0.1:8000
+```
+
+On the upload page:
+
+| Field | Value |
+|---|---|
+| Transcript | `demo/transcript-video.txt` |
+| Roster | `demo/roster.json` |
+| Meeting date | `2026-08-13` — the date the transcript itself states |
+| Title | anything |
+
+**The roster is not optional in practice.** Upload the wrong one and every owner
+resolves to `UNRESOLVED`, because the system refuses to map a name it cannot
+find to a person it merely suspects. That is the intended behaviour and it is
+easy to mistake for a bug.
+
+### What you should see
+
+- **15 action items**, sorted weakest-confidence first
+- **One `UNRESOLVED`** — Karthik, mentioned at `00:06:58` and given work at
+  `00:07:29`, deliberately absent from the roster. Its Approve control is
+  disabled; every other item approves normally
+- **`Speaker 4`** resolved to Divya Nair from her self-introduction, with
+  confidence capped at 0.7 because the owner was inferred rather than named
+- **A commitment made in Hindi** — *"bilkul simple fix hai, main isko aaj shaam
+  tak sort kar dunga"* at `00:14:42` — extracted as a stale-cache-key fix due
+  today. Nothing restates it in English, so the extraction came from the Hindi
+- **Relative dates resolved**: `tomorrow`, `end of day today`, `next Friday`,
+  `Monday`, `the twentieth`, `the twenty second`, `aaj shaam tak`
+- **Three things correctly *not* extracted**: the already-shipped webhook
+  alerting, the Postgres 16 decision (it belongs in `decisions`), and the
+  Celery-to-Temporal idea nobody accepted
+
+### Creating issues for real
+
+`DRY_RUN=true` is the default and the whole flow works without a GitHub token —
+approvals are recorded, audit rows written, and the review screen shows the
+exact issue that would be posted. To create real ones, set `DRY_RUN=false`,
+`GITHUB_TOKEN` and `GITHUB_REPO` (a **sandbox** repo), then **restart the app** —
+`.env` is read once at startup.
+
+To prove duplicate suppression, upload the identical file a second time. It
+short-circuits before extraction, creates nothing, and anything rejected stays
+rejected.
+
+> **Note on the cache.** Extractions are cached by transcript *and* meeting
+> date, so a second run of the same pair returns instantly and costs no API
+> call. Change the meeting date to force a genuine live run.
 
 ---
 
@@ -271,11 +337,17 @@ thin adapter so the real labels drop in without touching anything else; see
 | 2 | Accuracy — `resolve.py`, prompt tuning, the §13 test suite | ✅ |
 | 3 | Close the loop — review screen, approval gate, GitHub | ✅ |
 | 4 | Evidence — GIFs, design pass, measured latency | ✅ |
-| 5 | Deliverables — README, demo video, Drive folder | — |
-| 6 | Buffer — audio, then code-switched speech | — |
+| 5 | Deliverables — README, presentation, demo video, Drive folder | ✅ |
+| 6 | Buffer — audio, then code-switched speech | not attempted |
 
 Phase 3 ships no visual polish. That is the phase boundary, not an omission —
 the design pass runs over a screen whose flow already works, in Phase 4.
+
+**Phase 6 was not attempted, and that was the plan.** `CLAUDE.md` rule 7 gates
+every stretch goal behind all seven metrics passing. They pass — but audio
+ingest and a scored code-switching set are each a day's work done properly, and
+half of either would have been worth less than a finished build. The stretch
+goals are listed in §18 of `spec.md` in the order I would pick them up.
 
 The §13 clause carried over from Phase 2 is now closed: the runtime checks on
 `create_issue` exist and are tested three ways, and the placeholder test that

@@ -1,0 +1,81 @@
+[00:00:03] Priya Sharma: Okay — are we recording? I think we're recording. Morning all, or afternoon, whatever timezone you're pretending to be in today.
+[00:00:22] Rahul Verma: Afternoon here. Just about awake.
+[00:00:26] Sara Fernandes: Can everyone hear me okay? My mic's been doing this thing where it cuts the first word off.
+[00:00:40] Imran Sheikh: You cut off "hear" just now, so, yes, confirmed, it's doing the thing.
+[00:00:52] Priya Sharma: Right, sprint standup, thirteenth of August. Short one today hopefully — the double-booking thing, push notifications, load testing, onboarding numbers, the Meridian escalation, and the migration. Rahul, you're up.
+[00:01:31] Rahul Verma: Yeah so — okay, so basically when two people on the same team try to book the same slot within like a two second window, the sync worker doesn't lock the row, so both writes go through and you get a—
+[00:02:04] Sara Fernandes: — a double booking, yeah, we had three support tickets about that this morning.
+[00:02:14] Rahul Verma: Right, that. Classic race condition, the fix is a row-level lock on the slot table before the write, I already know what the patch looks like. I'll ship the fix for the double-booking race condition by tomorrow.
+[00:02:47] Priya Sharma: Tomorrow, good. Migration needed or just app-layer?
+[00:02:56] Rahul Verma: Just app layer. No migration.
+[00:03:03] Priya Sharma: Low risk then. Sara, push notifications.
+[00:03:14] Sara Fernandes: Yeah so the dedup logic is broken, people are getting the same reminder pinged three, four times in a row if they have the app open on two devices. It's — honestly it's embarrassing, someone posted a screenshot on Twitter yesterday.
+[00:03:47] Rahul Verma: Oh no.
+[00:03:50] Sara Fernandes: Oh yes. So I've traced it, it's a client-side dedup key that isn't including the device id, easy fix. I'll patch the push notification dedup logic by end of day today.
+[00:04:15] Priya Sharma: Today, okay, that's fast, thank you.
+[00:04:22] Sara Fernandes: It's a one-line change, I just hadn't gotten to it.
+[00:04:31] Priya Sharma: Coffee machine's broken again by the way, in case anyone was heading down.
+[00:04:44] Imran Sheikh: Again? I think facilities just doesn't want us to have nice things.
+[00:04:56] Priya Sharma: I'll believe that theory. Someone should email them. Actually no, let's not turn that into an action item, it's not our circus. Imran, load testing.
+[00:05:18] Imran Sheikh: Right, so, the load test suite's been red for a week because of an environment issue, not a code issue — the staging cluster ran out of disk, which is its own problem, but separately I want to re-run the full suite properly once staging's stable and get you real numbers, not the half-run garbage from last time. I'll re-run the load test suite and get you numbers next Friday.
+[00:06:09] Priya Sharma: Next Friday works. Is the disk thing blocking you or is someone on it?
+[00:06:21] Imran Sheikh: Someone's on it. I think.
+[00:06:26] Priya Sharma: Who?
+[00:06:28] Imran Sheikh: I want to say it's infra but I genuinely don't know, I saw a message about it and moved on. I'll chase it after this.
+[00:06:47] Priya Sharma: Okay, chase it, don't want next Friday slipping because of a disk.
+[00:06:58] Rahul Verma: Speaking of infra — has anyone heard from Karthik about the on-call runbook? He said he'd have the new-region on-call runbook updated before the India team goes live and I haven't seen anything.
+[00:07:29] Priya Sharma: No, I haven't either. Let's — okay, put that down, Karthik to get the on-call runbook updated for the new region by the twentieth. I'll ping him separately since he's not on this call.
+[00:07:56] Sara Fernandes: Is he even still doing on-call stuff? I thought that moved to the platform team.
+[00:08:08] Priya Sharma: I think he's still holding it until the handover, but honestly I'm not a hundred percent sure. Let's just get the item logged and sort out who-owns-what after. Onboarding numbers — is Divya on? I don't see her.
+[00:08:38] Speaker 4: Sorry, sorry, I'm here, I'm here — sorry, this is Divya, I was on the call with the Meridian folks that ran long, jumping in now.
+[00:08:59] Priya Sharma: No worries, you're just in time. Onboarding numbers.
+[00:09:09] Speaker 4: Right, so, funnel numbers for the week — signup to first booking is still sitting around forty two percent, which is basically flat versus last week, so whatever we shipped didn't move it, which is a bit deflating honestly.
+[00:09:43] Rahul Verma: Which thing, the tooltip changes?
+[00:09:48] Divya Nair: The tooltip changes, yeah. I don't think it's a data problem, I think the tooltip just isn't the blocker people thought it was. I'll send the onboarding funnel report with the full breakdown by Monday, and I want us to actually look at session recordings before we guess again.
+[00:10:30] Priya Sharma: Agreed, guessing hasn't been working. Right, the customer escalation — Divya, this is the Meridian thing you were just on?
+[00:10:53] Divya Nair: Yeah. So Meridian's ops lead emailed yesterday saying bookings made through their embedded widget aren't showing up on the host's calendar reliably, maybe one in twenty just vanishes. They're a big account, this is not a "we'll get to it" bug.
+[00:11:31] Rahul Verma: One in twenty vanish, or one in twenty show up late?
+[00:11:38] Divya Nair: Vanish. Confirmed vanish, they checked the database export on their side against what the host sees.
+[00:11:54] Rahul Verma: That's — okay, that's ugly. Is it the widget's write path or is it downstream in sync?
+[00:12:08] Divya Nair: Don't know yet, that's why I'm raising it.
+[00:12:15] Priya Sharma: Rahul, can you take a look today, even just to scope it? Doesn't need a fix today, just needs eyes.
+[00:12:31] Rahul Verma: Yeah — I'll investigate the Meridian widget booking-loss issue and scope it, today.
+[00:12:45] Priya Sharma: Thank you. Quick closure round on last week's follow-ups before migration. Rahul, the webhook retry queue alerting, where's that.
+[00:13:06] Rahul Verma: Shipped. That went out Tuesday, alerting's live, we caught a real spike with it yesterday actually, so, working as intended.
+[00:13:25] Priya Sharma: Nice, that's a genuine win, thank you. Sara, the widget accessibility audit?
+[00:13:41] Sara Fernandes: Um. So. I started it. I did not finish it. There's a lot more contrast issues than I expected and I got pulled onto the push notification thing halfway through. Let me actually finish the dedup fix first and then I'll look at how much is left, I don't want to promise a date and blow through it again.
+[00:14:19] Priya Sharma: Fair, no forced date, we'll pick it up next time. Okay — migration timeline. Rahul, where are we on the Postgres 15 to 16 thing?
+[00:14:42] Rahul Verma: So — okay, ek second, sorry, quick unrelated thing before I forget, mujhe abhi yaad aaya, the staging deploy that broke this morning, maine dekha, it's a stale cache key on the config service, bilkul simple fix hai, main isko aaj shaam tak sort kar dunga, just didn't want to lose track of it.
+[00:15:34] Priya Sharma: Got it, noted, thank you — okay, Postgres.
+[00:15:43] Rahul Verma: Right, Postgres. We're targeting sixteen, that's decided, mainly for the logical replication improvements for the read replica setup. Cutover's planned for a low traffic window, probably a weekend.
+[00:16:11] Priya Sharma: Do we have a rollback plan written down anywhere or is it in your head.
+[00:16:22] Rahul Verma: It's — mostly in my head, if I'm honest.
+[00:16:29] Priya Sharma: Write it down, please. I don't want a two a.m. rollback happening from memory.
+[00:16:41] Rahul Verma: Fair. I'll write the rollback runbook for the Postgres 16 cutover.
+[00:16:53] Priya Sharma: When?
+[00:16:55] Rahul Verma: ...honestly, whenever, it's not blocking anything yet.
+[00:17:04] Priya Sharma: Give me a date, Rahul.
+[00:17:09] Rahul Verma: Okay, okay — before the cutover, obviously, so let's say next Friday, same as Imran's load numbers, I'll just do them together.
+[00:17:27] Priya Sharma: Next Friday, fine. And what's driving the sixteen-versus-fifteen call again, remind me, I want it on the record.
+[00:17:46] Rahul Verma: Fifteen's more battle tested, sixteen has the logical replication improvements we need for read replicas. We need the replicas more than we need the extra six months of battle-testing. Sixteen.
+[00:18:11] Imran Sheikh: Agreed, sixteen.
+[00:18:16] Priya Sharma: Sixteen, decided, thank you.
+[00:18:24] Sara Fernandes: Can I raise something slightly off topic? Not urgent, just — we should really think about moving off Celery to something like Temporal at some point, the retry semantics we keep hand-rolling would just come for free. Not asking for a project, just, putting the thought out there, no rush, no promises from me on timing.
+[00:19:03] Rahul Verma: Yeah, I've had that thought too, honestly. Someday.
+[00:19:10] Priya Sharma: Noted, sounds like a someday-maybe, not a sprint thing. Let's not assign that to anyone right now. Okay, one I keep forgetting to raise — the public API. Support flagged that one customer's integration script is hammering the bookings endpoint, like, aggressively, no backoff at all.
+[00:19:48] Imran Sheikh: Oh, I saw that in the logs, yeah, it's not malicious, it's just badly written, they're polling every second instead of using webhooks.
+[00:20:06] Priya Sharma: Either way we don't have per-key rate limiting on that endpoint at all right now, which is a bit alarming when you say it out loud.
+[00:20:25] Rahul Verma: Yeah, that's been a "someday" for a while too, but this makes it more real. I can add per-key rate limiting on the public bookings endpoint. I'll get a basic version out by the twenty second, nothing fancy, just enough that one customer can't take the API down for everyone.
+[00:21:02] Priya Sharma: Twenty second, appreciated. Can you also just email that customer, or should support do it?
+[00:21:16] Divya Nair: I'll handle the customer email once Rahul confirms it's live, no point telling them to slow down and then rate limiting them anyway a week later.
+[00:21:37] Priya Sharma: Sensible. Okay — the open question from earlier, security sign-off on the locking change. Does anyone actually know if that's needed?
+[00:22:00] Imran Sheikh: I still don't know. I raised it because it touches shared row locking and I vaguely remember a policy doc saying anything touching concurrency controls needs a look, but I could be misremembering entirely.
+[00:22:28] Priya Sharma: Okay, let's park it properly then — open question, does the double-booking lock fix need security sign-off, I'll find out and report back, no one owns finding out except me right now.
+[00:22:54] Rahul Verma: Should I hold the deploy until that's answered?
+[00:23:01] Priya Sharma: Given the ticket volume I'd rather not hold it, but flag it loudly if you're about to ship and I haven't come back to you.
+[00:23:19] Priya Sharma: Risk-wise — anything new?
+[00:23:28] Rahul Verma: Actually yes — if the Postgres cutover and the India on-call handover land the same week, that's two big things at once with basically the same three people covering both.
+[00:23:54] Imran Sheikh: Yeah, that's a real risk. We should not let those collide.
+[00:24:01] Priya Sharma: Noted, I'll keep an eye on the calendar so they don't overlap. Anything else?
+[00:24:15] Divya Nair: One from my side — Meridian's not our only embedded-widget customer, if the booking-loss bug is systemic rather than Meridian-specific, we could have quieter versions of the same complaint sitting in other accounts that just haven't emailed yet.
+[00:24:47] Priya Sharma: That's a good and slightly terrifying point. Noted. Okay, I think that's us. Thanks everyone — same time tomorrow.
