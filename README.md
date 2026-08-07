@@ -28,11 +28,18 @@ TechBharat Buildathon Cohort #2 · Use Case B · Sanket Bojewar
 git clone https://github.com/sblisztomaniac/TechBharat_Buildathon_Sanket_Bojewar
 cd TechBharat_Buildathon_Sanket_Bojewar
 
-python -m venv .venv && source .venv/bin/activate
+python3.12 -m venv .venv && source .venv/bin/activate   # 3.12 or newer
 pip install -r requirements.txt
 
 cp .env.example .env      # add GEMINI_API_KEY — free from https://aistudio.google.com/apikey
+python -m app             # http://127.0.0.1:8000
 ```
+
+**Python 3.12 or newer is required** — the code uses `str | None` type syntax
+that older versions reject at import. `GEMINI_API_KEY` is the only value you
+must fill in; everything else has a working default. The first extraction takes
+about a minute and needs network; every run after that reads `.cache/` and is
+instant.
 
 `GITHUB_TOKEN` can stay empty. With `DRY_RUN=true` — the default, and the
 default in the wrong direction on purpose — the whole flow runs end to end
