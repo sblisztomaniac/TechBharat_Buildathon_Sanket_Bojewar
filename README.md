@@ -93,8 +93,11 @@ On the upload page:
 |---|---|
 | Transcript | `demo/transcript-video.txt` |
 | Roster | `demo/roster.json` |
-| Meeting date | `2026-08-13` — the date the transcript itself states |
+| Meeting date | anything — `2026-08-13` is the date the transcript states |
 | Title | anything |
+
+The transcript is a 15-minute standup: 54 lines, four people on the roster and
+one who is deliberately not.
 
 **The roster is not optional in practice.** Upload the wrong one and every owner
 resolves to `UNRESOLVED`, because the system refuses to map a name it cannot
@@ -103,20 +106,37 @@ easy to mistake for a bug.
 
 ### What you should see
 
-- **15 action items**, sorted weakest-confidence first
-- **One `UNRESOLVED`** — Karthik, mentioned at `00:06:58` and given work at
-  `00:07:29`, deliberately absent from the roster. Its Approve control is
-  disabled; every other item approves normally
-- **`Speaker 4`** resolved to Divya Nair from her self-introduction, with
-  confidence capped at 0.7 because the owner was inferred rather than named
-- **A commitment made in Hindi** — *"bilkul simple fix hai, main isko aaj shaam
-  tak sort kar dunga"* at `00:14:42` — extracted as a stale-cache-key fix due
-  today. Nothing restates it in English, so the extraction came from the Hindi
-- **Relative dates resolved**: `tomorrow`, `end of day today`, `next Friday`,
-  `Monday`, `the twentieth`, `the twenty second`, `aaj shaam tak`
-- **Three things correctly *not* extracted**: the already-shipped webhook
-  alerting, the Postgres 16 decision (it belongs in `decisions`), and the
-  Celery-to-Temporal idea nobody accepted
+**Eleven to thirteen action items**, sorted weakest-confidence first. The count
+varies between runs — the model is not deterministic, and the recall sweep
+sometimes finds a twelfth or thirteenth commitment the first pass phrased
+differently. Everything below is stable across runs:
+
+- **One `UNRESOLVED`** — Karthik, mentioned at `00:04:00` and given work at
+  `00:04:28`, deliberately absent from the roster. He scores lowest, so he sorts
+  to the top of the list. His Approve control is disabled; every other item
+  approves normally. Name someone in the dropdown and it unlocks
+- **`Speaker 4`** resolved to Divya Nair from her self-introduction at
+  `00:05:26`, with confidence capped because the owner was inferred rather than
+  named
+- **A commitment made in Hindi** at `00:09:18` — *"bilkul simple fix hai, main
+  isko aaj shaam tak sort kar dunga"* — extracted as a stale-cache-key fix.
+  Nothing restates it in English anywhere in the transcript, so the extraction
+  came from the Hindi
+- **Relative dates resolved** against the meeting date: `tomorrow`,
+  `end of day today`, `today`, `Monday`, `next Friday`, `the twentieth`,
+  `the twenty second`
+- **Four things correctly *not* extracted** — the webhook alerting already
+  shipped at `00:08:44`, the Postgres 16 decision at `00:10:11` (it belongs in
+  `decisions`, not `action_items`), the Celery-to-Temporal idea nobody accepted
+  at `00:11:26`, and the coffee machine that Priya explicitly rules out at
+  `00:03:45`
+
+> **One date it refuses to resolve, on purpose.** `aaj shaam tak` — *"by this
+> evening"* — comes back as **no date**, with a warning. The extractor read the
+> Hindi correctly; the date resolver is English-only and would rather say
+> nothing than guess a deadline. Same principle as `UNRESOLVED`: fail visibly
+> rather than quietly. Code-switched *extraction* works; code-switched *date
+> parsing* does not, and the two claims are kept separate.
 
 ### Creating issues for real
 
@@ -130,9 +150,19 @@ To prove duplicate suppression, upload the identical file a second time. It
 short-circuits before extraction, creates nothing, and anything rejected stays
 rejected.
 
+**Expect the created issue to arrive without its labels or assignee.** The
+payload preview shows `meeting-action`, `due:YYYY-MM-DD` and a GitHub username,
+but `demo/roster.json` names people who do not exist — GitHub rejects an
+assignee who is not a collaborator with a 422, and `spec.md` §10 chooses to
+retry with title and body alone rather than lose the item over a label. Put a
+real username in the roster and both stick. The gap between the preview and the
+issue is that rule firing, not a mismatch between what is shown and what is
+sent.
+
 > **Note on the cache.** Extractions are cached by transcript *and* meeting
 > date, so a second run of the same pair returns instantly and costs no API
-> call. Change the meeting date to force a genuine live run.
+> call. Change the meeting date to force a genuine live run — useful if you want
+> to watch the elapsed counter rather than take the latency figure on trust.
 
 ---
 
