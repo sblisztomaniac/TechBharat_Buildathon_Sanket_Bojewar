@@ -18,14 +18,8 @@
     "github_username": "sarafernandes"
   },
   {
-    "name": "Imran Sheikh",
-    "aliases": ["Imran"],
-    "email": "imran@cadenceapp.test",
-    "github_username": "imransheikh"
-  },
-  {
     "name": "Divya Nair",
-    "aliases": ["Divya"],
+    "aliases": ["Divya", "Speaker 4"],
     "email": "divya@cadenceapp.test",
     "github_username": "divyanair"
   }
