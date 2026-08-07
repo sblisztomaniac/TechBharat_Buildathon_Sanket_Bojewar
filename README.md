@@ -9,16 +9,21 @@ TechBharat Buildathon Cohort #2 · Use Case B · Sanket Bojewar
 - [`brief.md`](./brief.md) — the graded requirements. Frozen.
 - [`spec.md`](./spec.md) — every build decision, and why.
 
-> **Build status: Phase 4 of 6 complete.** The loop closes: upload a
+> **Build status: complete. All seven scored metrics pass.** Upload a
 > transcript, review the extracted commitments on a server-rendered screen,
-> edit or reject them, approve — and the approved ones become GitHub issues.
-> All five extraction metrics pass on the gold set. The review screen has had
-> its design pass, and the evidence for Phase 4's done-when list lives in
-> [`docs/verify-report.md`](./docs/verify-report.md) (the approval-gate probe,
-> plus a real defect it found and the fix), [`docs/real-run-evidence.md`](./docs/real-run-evidence.md)
-> (a live run against the sandbox repo, including a second real defect the
-> DRY_RUN-only pass couldn't have caught), and [`docs/gifs/`](./docs/gifs/).
-> README polish, the model comparison and the demo video are Phase 5.
+> edit or reject them, approve — and the approved ones become real GitHub
+> issues. Re-run the same file and nothing duplicates.
+>
+> The evidence is committed rather than claimed:
+> [`docs/verify-report.md`](./docs/verify-report.md) (driving the live app,
+> including an approval-gate probe that bypasses the UI entirely),
+> [`docs/real-run-evidence.md`](./docs/real-run-evidence.md) (issues created
+> against a sandbox repo, and a defect only going live could find),
+> [`docs/gifs/`](./docs/gifs/) (the four flows), and
+> [`docs/presentation.md`](./docs/presentation.md).
+>
+> Phase 6's stretch goals were not attempted — see the note under
+> [Phase status](#phase-status).
 
 ---
 
